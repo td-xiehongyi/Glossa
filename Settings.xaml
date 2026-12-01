@@ -42,6 +42,26 @@
     </ControlTemplate></Setter.Value></Setter>
    </Style></TabControl.Resources>
    <TabItem Header="翻译快捷键"/><TabItem Header="玻璃外观"/>
+   <TabItem Header="翻译引擎" x:Name="EngineTab">
+    <Border CornerRadius="0,0,10,10" Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
+     <DockPanel>
+      <DockPanel Style="{DynamicResource PageFooter}">
+       <Button x:Name="SaveEngine" Content="保存" Style="{DynamicResource PageAction}"/>
+       <TextBlock x:Name="EngineStatus" TextWrapping="Wrap" VerticalAlignment="Center"/>
+      </DockPanel>
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+       <StackPanel Margin="22,8,22,12">
+        <RadioButton x:Name="ArgosChoice" GroupName="Engine" Content="Argos 离线语言包" FontSize="16" FontWeight="SemiBold"/>
+        <TextBlock Margin="22,5,0,0" Text="使用本机 CPU 翻译所选文字。" TextWrapping="Wrap"/>
+        <TextBlock x:Name="PackStatus" Margin="22,6,0,14" TextWrapping="Wrap"/>
+        <Separator Margin="0,2,0,16"/>
+        <RadioButton x:Name="OllamaChoice" GroupName="Engine" Content="Ollama 本地模型" FontSize="16" FontWeight="SemiBold"/>
+        <TextBlock Margin="22,5,0,0" Text="使用本机 Ollama 中的 qwen2.5:7b。" TextWrapping="Wrap"/>
+       </StackPanel>
+      </ScrollViewer>
+     </DockPanel>
+    </Border>
+   </TabItem>
   </TabControl>
  </DockPanel>
 </Border>

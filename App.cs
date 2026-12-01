@@ -22,6 +22,9 @@ class App : Application {
     [DllImport("user32")] static extern bool GetWindowRect(IntPtr hwnd,out WinRect rect);
     [StructLayout(LayoutKind.Sequential)] struct WinRect { public int left,top,right,bottom; }
     readonly LocalTranslator translator=new LocalTranslator();
+    ArgosTranslator argos = new ArgosTranslator();
+    bool useArgos;
+    string EnginePath { get { return Path.Combine(Path.GetDirectoryName(config), "engine.txt"); } }
     readonly SemaphoreSlim capture=new SemaphoreSlim(1,1);
     HwndSource sink; F.NotifyIcon tray; Window card;
     TextBlock body; ScrollViewer scroll; Button copy,retry,language;
@@ -39,6 +42,11 @@ class App : Application {
     protected override void OnStartup(StartupEventArgs e){
         base.OnStartup(e);ShutdownMode=ShutdownMode.OnExplicitShutdown;
         appearance=GlassAppearance.Load(AppearancePath);
+        try { useArgos = File.Exists(EnginePath) && File.ReadAllText(EnginePath).Trim() == "argos"; }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        if (Array.IndexOf(e.Args, "--engine-settings") >= 0)
+            Dispatcher.BeginInvoke(new Action(() => ShowSettingsPage(true)));
         sink=new HwndSource(new HwndSourceParameters("SelectionTranslatorMessageSink"){WindowStyle=0,Width=0,Height=0});
         sink.AddHook(Message);
         if(File.Exists(config)){try{var parts=File.ReadAllText(config).Split(',');uint m,k;if(parts.Length==2&&uint.TryParse(parts[0],out m)&&uint.TryParse(parts[1],out k)&&ValidBinding(m,k)){mods=m;vk=k;}}catch(Exception){}}
@@ -76,7 +84,8 @@ class App : Application {
         return true;
     }
     Window settingsWindow;
-    void ShowSettings(){
+    void ShowSettings(){ ShowSettingsPage(false); }
+    void ShowSettingsPage(bool showEngine){
         if(settingsWindow!=null){settingsWindow.Activate();return;}
         Dismiss();
         var w=new Window{Title="Glossa 设置",Width=Math.Min(654,SystemParameters.WorkArea.Width),Height=Math.Min(600,SystemParameters.WorkArea.Height),
@@ -96,6 +105,8 @@ class App : Application {
             appearance=chosen;
             if(card!=null){card.Close();card=null;}
         });
+        BindEnginePage(shell);
+        if (showEngine) pages.SelectedItem = shell.FindName("EngineTab");
         var rows=(StackPanel)panel.FindName("KeyboardRows");
         var caps=(WrapPanel)panel.FindName("SelectionCaps");
         var status=(TextBlock)panel.FindName("Status");
@@ -179,6 +190,42 @@ class App : Application {
         recordCurrentHotkey=()=>{if(w.IsActive && panel.IsVisible)record(mods,vk);};
         try{w.ShowDialog();}finally{settingsWindow=null;recordCurrentHotkey=null;setting=false;}
     }
+    void BindEnginePage(Border shell) {
+        var argosChoice = (RadioButton)shell.FindName("ArgosChoice");
+        var ollamaChoice = (RadioButton)shell.FindName("OllamaChoice");
+        var packStatus = (TextBlock)shell.FindName("PackStatus");
+        var status = (TextBlock)shell.FindName("EngineStatus");
+        var save = (Button)shell.FindName("SaveEngine");
+        bool runtime = ArgosTranslator.RuntimeInstalled;
+        bool forward = ArgosTranslator.Installed("en_zh");
+        bool reverse = ArgosTranslator.Installed("zh_en");
+        packStatus.Text = "英译中" + (forward ? "已安装" : "未安装") + "  ·  中译英" + (reverse ? "已安装" : "未安装");
+        if (!runtime || !forward || !reverse)
+            packStatus.Text += "\n请运行项目中的 setup-argos.ps1 安装运行环境与语言包。";
+        argosChoice.IsChecked = useArgos;
+        ollamaChoice.IsChecked = !useArgos;
+        save.Click += (s, e) => {
+            bool chosen = argosChoice.IsChecked == true;
+            if (chosen && (!runtime || (!forward && !reverse))) {
+                status.Text = "请先安装 Argos 运行环境与语言包。";
+                return;
+            }
+            try {
+                Directory.CreateDirectory(Path.GetDirectoryName(EnginePath));
+                var temp = EnginePath + ".tmp";
+                File.WriteAllText(temp, chosen ? "argos" : "ollama");
+                if (File.Exists(EnginePath)) File.Replace(temp, EnginePath, null);
+                else File.Move(temp, EnginePath);
+                if (useArgos && !chosen) {
+                    argos.Dispose();
+                    argos = new ArgosTranslator();
+                }
+                useArgos = chosen;
+                status.Text = chosen ? "已保存，使用 Argos 离线语言包。" : "已保存，使用 Ollama 本地模型。";
+            } catch (IOException ex) { status.Text = "保存失败：" + ex.Message; }
+              catch (UnauthorizedAccessException ex) { status.Text = "保存失败：" + ex.Message; }
+        };
+    }
     Action recordCurrentHotkey;
     bool setting;
     GlassAppearance appearance;
@@ -255,7 +302,7 @@ class App : Application {
         if(source==null)return;Cancel();current=new CancellationTokenSource();var token=current.Token;
         answer=null;Display("翻译中…");
         try{
-            var translated=await translator.Translate(source,target,s=>{if(!token.IsCancellationRequested)Display(s);},token);
+            var translated=useArgos ? await argos.Translate(source,target,token) : await translator.Translate(source,target,s=>{if(!token.IsCancellationRequested)Display(s);},token);
             if(token.IsCancellationRequested)return;answer=translated;Display(answer);
         }catch(Exception ex){if(!token.IsCancellationRequested){Display("翻译失败。"+ex.Message);retry.Visibility=Visibility.Visible;}}
     }
@@ -311,6 +358,6 @@ class App : Application {
         tip.RenderTransform=flip?new ScaleTransform(1,-1):Transform.Identity;
         tip.Margin=new Thickness(Math.Max(12,Math.Min(p.X-card.Left-13,card.ActualWidth-38)),0,0,0);
     }
-    protected override void OnExit(ExitEventArgs e){Dismiss();if(mouseHook!=IntPtr.Zero)UnhookWindowsHookEx(mouseHook);if(tray!=null){tray.Visible=false;tray.ContextMenuStrip.Dispose();tray.Dispose();}UnregisterHotKey(sink.Handle,hotkeyId);translator.Dispose();sink.Dispose();base.OnExit(e);}
+    protected override void OnExit(ExitEventArgs e){Dismiss();if(mouseHook!=IntPtr.Zero)UnhookWindowsHookEx(mouseHook);if(tray!=null){tray.Visible=false;tray.ContextMenuStrip.Dispose();tray.Dispose();}UnregisterHotKey(sink.Handle,hotkeyId);argos.Dispose();translator.Dispose();sink.Dispose();base.OnExit(e);}
 }
 
