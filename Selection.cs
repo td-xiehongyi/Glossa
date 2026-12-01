@@ -38,30 +38,60 @@ class Selection {
                 return string.Equals(process.ProcessName,"pebrel",StringComparison.OrdinalIgnoreCase);
         }catch(ArgumentException){return false;}catch(InvalidOperationException){return false;}
     }
+    delegate bool EnumWindow(IntPtr window,IntPtr state);
+    [DllImport("user32")] static extern bool EnumChildWindows(IntPtr window,EnumWindow callback,IntPtr state);
+    [DllImport("user32")] static extern bool IsWindowVisible(IntPtr window);
+
+    // WPS embeds the PDF renderer's native windows inside a separate wps.exe frame.
+    static HashSet<uint> PdfProcesses(IntPtr window){
+        var pdf=new HashSet<uint>();
+        var host=Pid(window);
+        try{
+            using(var frame=System.Diagnostics.Process.GetProcessById((int)host)){
+                if(string.Equals(frame.ProcessName,"wpspdf",StringComparison.OrdinalIgnoreCase)){pdf.Add(host);return pdf;}
+                if(!string.Equals(frame.ProcessName,"wps",StringComparison.OrdinalIgnoreCase))return pdf;
+            }
+            var seen=new HashSet<uint>{host};
+            EnumChildWindows(window,delegate(IntPtr child,IntPtr state){
+                if(!IsWindowVisible(child))return true;
+                var id=Pid(child);
+                if(seen.Add(id)){
+                    try{
+                        using(var renderer=System.Diagnostics.Process.GetProcessById((int)id))
+                            if(string.Equals(renderer.ProcessName,"wpspdf",StringComparison.OrdinalIgnoreCase))pdf.Add(id);
+                    }catch(ArgumentException){}catch(InvalidOperationException){}
+                }
+                return true;
+            },IntPtr.Zero);
+        }catch(ArgumentException){}catch(InvalidOperationException){}
+        return pdf;
+    }
     public static Selection ReadDirect(IntPtr window,Point point) {
         bool qq=false;
         try {
             using(var process=System.Diagnostics.Process.GetProcessById((int)Pid(window)))
                 qq=string.Equals(process.ProcessName,"QQ",StringComparison.OrdinalIgnoreCase);
+            var pdf=PdfProcesses(window);
             var focused=AutomationElement.FocusedElement;
             if(focused!=null && focused.Current.IsPassword)return new Selection();
             // QQ can leave keyboard focus in the editor while text is selected in a message.
-            if(qq && GetAncestor(WindowFromPoint(new System.Drawing.Point((int)point.X,(int)point.Y)),2)==window){
+            if((qq || pdf.Count>0) && GetAncestor(WindowFromPoint(new System.Drawing.Point((int)point.X,(int)point.Y)),2)==window){
                 try{
-                    var hit=ReadPath(AutomationElement.FromPoint(point),window);
+                    var hit=ReadPath(AutomationElement.FromPoint(point),window,pdf);
                     if(hit!=null && (hit.Text!=null || hit.BlockCopy))return hit;
                 }catch(ElementNotAvailableException){}
             }
-            var result=ReadPath(focused,window);
-            if((qq || IsPebrel(window)) && result!=null && !result.BlockCopy && result.Text==null)return null;
+            var result=ReadPath(focused,window,pdf);
+            if((qq || pdf.Count>0 || IsPebrel(window)) && result!=null && !result.BlockCopy && result.Text==null)return null;
             return result;
         }catch(Exception){return null;}
     }
     bool BlockCopy;
-    static Selection ReadPath(AutomationElement e,IntPtr window) {
+    static Selection ReadPath(AutomationElement e,IntPtr window,HashSet<uint> pdf) {
             bool emptySelection=false;
             for(int i=0;e!=null && i<8;i++,e=TreeWalker.ControlViewWalker.GetParent(e)){
-                if(e.Current.ProcessId!=Pid(window))break; if(e.Current.IsPassword)return new Selection{BlockCopy=true};
+                var id=(uint)e.Current.ProcessId;
+                if(id!=Pid(window) && !pdf.Contains(id))break; if(e.Current.IsPassword)return new Selection{BlockCopy=true};
                 object pattern;
                 if(!e.TryGetCurrentPattern(TextPattern.Pattern,out pattern))continue;
                 var ranges=((TextPattern)pattern).GetSelection();
@@ -133,6 +163,7 @@ class Selection {
         token.ThrowIfCancellationRequested();
         if(original!=GetForegroundWindow() || new[]{16,17,18,91,92}.Any(k=>GetAsyncKeyState(k)<0))return null;
         bool pebrel=IsPebrel(original);
+        var pdf=PdfProcesses(original);
         int epoch=activity(); uint before;
         using(var backup=new ClipboardBackup()){
             if(!OpenClipboard(app))return null;
@@ -150,14 +181,16 @@ class Selection {
             if(pebrel)keybd_event(16,0,2,UIntPtr.Zero);
             keybd_event(17,0,2,UIntPtr.Zero);
             // Finish the clipboard transaction even if the translation request is cancelled.
-            for(int i=0;i<35;i++){
+            int attempts=pdf.Count>0?90:35;
+            for(int i=0;i<attempts;i++){
                 await Task.Delay(12);
                 if(activity()!=epoch || original!=GetForegroundWindow())return null;
                 if(GetClipboardSequenceNumber()==before || !OpenClipboard(app))continue;
                 try{
                     var owner=GetClipboardOwner();
                     // GPUI writes terminal selections with OpenClipboard(None).
-                    if(owner==IntPtr.Zero ? !pebrel : Pid(owner)!=Pid(original))return null;
+                    var ownerId=Pid(owner);
+                    if(owner==IntPtr.Zero ? !pebrel : ownerId!=Pid(original) && !pdf.Contains(ownerId))return null;
                     var s=ClipboardText();
                     if(string.IsNullOrWhiteSpace(s))return null;
                     if(owner==IntPtr.Zero){
