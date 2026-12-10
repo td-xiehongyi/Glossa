@@ -1,9 +1,39 @@
 ﻿param([string]$OutputPath = 'Glossa.exe')
 $ErrorActionPreference = 'Stop'
+# TypeLibConverter is supplied by desktop .NET Framework.
+if ($PSVersionTable.PSEdition -eq 'Core') {
+    & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -OutputPath $OutputPath
+    if ($LASTEXITCODE) {throw '编译失败'}
+    return
+}
 $fx = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $refs = 'PresentationCore','PresentationFramework','WindowsBase','UIAutomationClient','UIAutomationTypes' | ForEach-Object { '/r:' + (Join-Path "$fx\WPF" "$_.dll") }
+if (-not ('GlossaImport' -as [type])) {
+    Add-Type @"
+using System;
+using System.Reflection;
+using System.Runtime.InteropServices;
+public sealed class GlossaImport : ITypeLibImporterNotifySink {
+    [DllImport("oleaut32.dll", CharSet=CharSet.Unicode, PreserveSig=false)]
+    static extern void LoadTypeLibEx(string path, int flags, [MarshalAs(UnmanagedType.Interface)] out object library);
+    public Assembly ResolveRef(object library) { throw new NotSupportedException(); }
+    public void ReportEvent(ImporterEventKind kind, int code, string message) { }
+    public static void Create(string path) {
+        object library;
+        LoadTypeLibEx(System.IO.Path.Combine(Environment.SystemDirectory,"UIAutomationCore.dll"),2,out library);
+        var assembly=new TypeLibConverter().ConvertTypeLibToAssembly(library,path,TypeLibImporterFlags.None,new GlossaImport(),null,null,"QQAutomation",null);
+        assembly.Save(System.IO.Path.GetFileName(path));
+    }
+}
+"@
+}
+$tempDll = Join-Path $env:TEMP ('GlossaUia' + [Guid]::NewGuid().ToString('N') + '.dll')
 Push-Location $PSScriptRoot
 try {
-    & "$fx\csc.exe" /nologo /utf8output /codepage:65001 /target:winexe /win32icon:app-icon.ico "/out:$OutputPath" /resource:Popup.xaml,Popup.xaml /resource:Preview.xaml,Preview.xaml /resource:Settings.xaml,Settings.xaml /resource:Hotkeys.xaml,Hotkeys.xaml /resource:argos_worker.py,argos_worker.py /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xaml.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll @refs App.cs TrayMenu.cs GlassAppearance.cs PopupGlass.cs Selection.cs LocalTranslator.cs ArgosTranslator.cs
+    [GlossaImport]::Create($tempDll)
+    & "$fx\csc.exe" /nologo /utf8output /codepage:65001 /target:winexe /win32icon:app-icon.ico "/out:$OutputPath" "/link:$tempDll" /resource:Popup.xaml,Popup.xaml /resource:Preview.xaml,Preview.xaml /resource:Settings.xaml,Settings.xaml /resource:Hotkeys.xaml,Hotkeys.xaml /resource:argos_worker.py,argos_worker.py /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xaml.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll @refs App.cs TrayMenu.cs GlassAppearance.cs PopupGlass.cs Selection.cs LocalTranslator.cs ArgosTranslator.cs QqEditor.cs WritingPreview.cs
     if ($LASTEXITCODE) {throw '编译失败'}
-} finally { Pop-Location }
+} finally {
+    Pop-Location
+    if (Test-Path -LiteralPath $tempDll) {Remove-Item -LiteralPath $tempDll}
+}

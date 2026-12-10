@@ -42,8 +42,16 @@
             </LinearGradientBrush>
         </Border.BorderBrush>
         <Border.Effect><DropShadowEffect Color="#50677D" BlurRadius="7" ShadowDepth="2" Opacity="0.22"/></Border.Effect>
-        <StackPanel><ScrollViewer x:Name="Scroll" MaxHeight="260" VerticalScrollBarVisibility="Auto">
-            <TextBlock x:Name="Body" TextWrapping="Wrap" FontSize="16" LineHeight="24"/>
-        </ScrollViewer><WrapPanel x:Name="Actions"/></StackPanel>
+        <Grid>
+            <StackPanel><ScrollViewer x:Name="Scroll" MaxHeight="260" VerticalScrollBarVisibility="Auto">
+                <TextBlock x:Name="Body" TextWrapping="Wrap" FontSize="16" LineHeight="24"/>
+            </ScrollViewer><WrapPanel x:Name="Actions"/></StackPanel>
+            <Canvas x:Name="Spinner" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                    Margin="0,0,-6,-4" Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+                <Canvas.RenderTransform><RotateTransform x:Name="SpinnerRotate" Angle="0"/></Canvas.RenderTransform>
+                <Ellipse Width="12" Height="12" Stroke="#33497794" StrokeThickness="1.8"/>
+                <Path Data="M 6,0 A 6,6 0 0 1 12,6" Stroke="#497794" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            </Canvas>
+        </Grid>
     </Border>
 </DockPanel>

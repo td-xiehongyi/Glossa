@@ -1,4 +1,4 @@
-﻿param([string]$Exe='Glossa.exe',[string]$Preview)
+param([string]$Exe='Glossa.exe',[string]$Preview)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationFramework,WindowsBase
 $asm=[Reflection.Assembly]::LoadFile((Resolve-Path $Exe).Path)
@@ -105,6 +105,19 @@ try{
    }
    Tap $keys[-4];Tap $keys[6]
    $save.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+   $choice=$panel.FindName('BindingChoice')
+   $choice.SelectedIndex=1
+   Tap $keys[-2];Tap $keys[-1];Tap $keys[117]
+   Tap $save
+   $writingPath=Join-Path $dir 'writing-preview.txt'
+   if([IO.File]::ReadAllText($writingPath) -ne '5,117'){throw 'Writing preview binding not saved'}
+   $choice.SelectedIndex=2
+   Tap $keys[-2];Tap $keys[-1];Tap $keys[117]
+   Tap $save
+   if(Test-Path (Join-Path $dir 'writing-replace.txt')){throw 'Conflicting replace binding saved'}
+   if($panel.FindName('Status').Text -notmatch '占用'){throw 'No binding conflict feedback'}
+   Tap $keys[118];Tap $save
+   if([IO.File]::ReadAllText((Join-Path $dir 'writing-replace.txt')) -ne '5,118'){throw 'Replace binding not saved'}
    $w.Close()
   }catch{$script:failure=$_;if($w){$w.Close()}}
  })
@@ -118,6 +131,9 @@ try{
  $hook=$t.GetField('mouseHook',$f).GetValue($app)
  if($hook -ne [IntPtr]::Zero){$null=$t.GetMethod('UnhookWindowsHookEx',$st).Invoke($null,@($hook))}
  [Runtime.InteropServices.Marshal]::FreeHGlobal($data);$sink.Dispose()
- if([IO.File]::Exists($path)){[IO.File]::Delete($path)}
+ foreach($name in 'hotkey.txt','writing-preview.txt','writing-replace.txt'){
+  $created=Join-Path $dir $name
+  if([IO.File]::Exists($created)){[IO.File]::Delete($created)}
+ }
  if([IO.Directory]::Exists($dir)){[IO.Directory]::Delete($dir)}
 }
