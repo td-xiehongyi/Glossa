@@ -1,0 +1,29 @@
+[
+  {
+    "done_reason": "stop",
+    "prompt": "只翻译为自然英文，不解释：虽然公共交通不一定能彻底解决交通拥堵，但它能减少人们对私家车的依赖。",
+    "load_seconds": 5.926741,
+    "answer": "While public transportation may not completely solve traffic congestion, it can reduce reliance on private vehicles.",
+    "tokens_per_second": 70.65639793683317,
+    "wall_seconds": 6.292068,
+    "generation_tokens": 19
+  },
+  {
+    "done_reason": "stop",
+    "prompt": "解释句子 The council shelved the proposal due to mounting costs. 中 shelved 和 mounting 的语境含义，用中文简短说明并给出整句翻译，不要编造考试词频。",
+    "load_seconds": 0.004805,
+    "answer": "在这句话中，“shelved”意味着暂时搁置或放弃，“mounting”表示不断增加或累积。整句翻译为：“由于成本不断增加，委员会暂时搁置了这项提议。”",
+    "tokens_per_second": 69.76099203533649,
+    "wall_seconds": 0.6333786,
+    "generation_tokens": 41
+  },
+  {
+    "done_reason": "stop",
+    "prompt": "纠正句子并用中文简短解释错误：More and more people prefers to work at home because it is more convenience.",
+    "load_seconds": 0.0089754,
+    "answer": "纠正后的句子：More and more people prefer to work at home because it is more convenient.\n\n解释：原句中的“prefers”应改为“prefer”，因为“people”是复数形式，动词也应使用复数形式；“convenience”应改为“convenient”，因为形容词应该修饰动词“is”。",
+    "tokens_per_second": 68.69560405380392,
+    "wall_seconds": 1.0916753,
+    "generation_tokens": 72
+  }
+]
