@@ -94,3 +94,37 @@ if(!$isActive.Invoke($state,@($racingRange,$ticks,$readDraft))) {throw 'Accepted
 Add-Type -Path (Join-Path $PSScriptRoot 'WritingEditorFixture.cs')
 [WritingEditorFixture]::Verify($type.Assembly)
 'QQ editor Read/Replace with displaced preedit and wrapped residue (simulated UIA): PASS'
+
+[WritingEditorFixture]::VerifyGeneric($type.Assembly)
+'Generic UIA focus, read-only/password guards, TextEdit/IMM routing, selection confirmation and restoration: PASS'
+
+Add-Type -AssemblyName WindowsBase
+$layout=$type.Assembly.GetType('WritingPlacement',$true)
+$static=[Reflection.BindingFlags]'NonPublic, Static'
+$calculate=$layout.GetMethod('Calculate',$static)
+$moved=$layout.GetMethod('CaretMoved',$static)
+$area=[Windows.Rect]::new(0,0,1000,800)
+$empty=[Windows.Rect]::Empty
+function CheckPlacement($case,[Windows.Rect]$bounds,[Windows.Rect]$caret,$left,$top,$below,$tip) {
+    $result=$calculate.Invoke($null,@($bounds,$caret,$area,300.0,100.0))
+    foreach($field in 'Left','Top','Below','TipLeft') {
+        $expected=@{Left=$left;Top=$top;Below=$below;TipLeft=$tip}[$field]
+        $actual=$layout.GetField($field,$fields).GetValue($result)
+        if($actual -ne $expected) {throw "$case $field expected $expected, got $actual"}
+    }
+}
+CheckPlacement 'small editor above' '300,300,200,80' '340,320,2,20' 250 194 $false 142
+CheckPlacement 'top editor below' '300,12,200,40' $empty 250 58 $true 142
+CheckPlacement 'large follows caret' '50,30,900,730' '650,500,2,18' 501 394 $false 142
+CheckPlacement 'large follows first line below' '50,30,900,730' '650,40,2,18' 501 64 $true 142
+CheckPlacement 'caret outside editor' '100,200,600,400' '750,450,2,18' 250 94 $false 142
+CheckPlacement 'caret outside screen' '100,-200,600,600' '300,-100,2,18' 250 406 $true 142
+CheckPlacement 'left edge' '0,300,20,40' $empty 0 194 $false 12
+CheckPlacement 'right edge' '980,300,20,40' $empty 700 194 $false 262
+$area=[Windows.Rect]::new(-1000,-200,1000,800)
+CheckPlacement 'secondary monitor' '-990,-190,20,40' $empty -1000 -144 $true 12
+$last=[Windows.Rect]::new(300,100,2,18)
+foreach($sample in @(@('316,100,2,18',$false),@('333,100,2,18',$true),@('302,118,2,18',$true))) {
+    if($moved.Invoke($null,@($last,[Windows.Rect]::Parse($sample[0]))) -ne $sample[1]) {throw "Unstable caret placement $sample"}
+}
+'Writing placement above/below, caret tracking, work-area edges, arrow clamps and jitter threshold: PASS'

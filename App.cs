@@ -283,7 +283,9 @@ partial class App : Application {
             if(copying)activity++;
             if(writing!=null && writing.Editor!=null){
                 var point=new System.Drawing.Point(Marshal.ReadInt32(d),Marshal.ReadInt32(d,4));
-                if(!writing.Bounds.Contains(point.X,point.Y) && GetAncestor(WindowFromPoint(point),2)==writing.Editor.Window) Dismiss();
+                var hit=GetAncestor(WindowFromPoint(point),2);
+                bool onCard=card!=null && card.IsVisible && hit==new WindowInteropHelper(card).Handle;
+                if(!onCard && (hit!=writing.Editor.Window || !writing.Bounds.Contains(point.X,point.Y))) Dismiss();
             } else if(card!=null && card.IsVisible){WinRect r;int x=Marshal.ReadInt32(d),y=Marshal.ReadInt32(d,4);
                 if(GetWindowRect(new WindowInteropHelper(card).Handle,out r) && (x<r.left || x>=r.right || y<r.top || y>=r.bottom))Dismiss();}
         }return CallNextHookEx(IntPtr.Zero,code,m,d);

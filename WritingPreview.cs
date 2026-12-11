@@ -36,7 +36,7 @@ partial class App {
                 }
             } catch(IOException) {} catch(UnauthorizedAccessException) {}
             if(!SetWritingKey(i,writingMods[i],writingKeys[i]))
-                tray.ShowBalloonTip(2400,"译澈",i==0?"QQ 预览快捷键被占用，请在设置中更换。":"QQ 替换快捷键被占用，请在设置中更换。",System.Windows.Forms.ToolTipIcon.Info);
+                tray.ShowBalloonTip(2400,"译澈",i==0?"写作预览快捷键被占用，请在设置中更换。":"单句替换快捷键被占用，请在设置中更换。",System.Windows.Forms.ToolTipIcon.Info);
         }
     }
     bool SetWritingKey(int i,uint m,uint k) {
@@ -52,7 +52,7 @@ partial class App {
         return true;
     }
     sealed class WritingSession {
-        internal QqEditor Editor;
+        internal DraftEditor Editor;
         internal IntPtr ForegroundHook;
         internal ForegroundChange OnForeground;
         internal volatile bool Closed;
@@ -61,7 +61,7 @@ partial class App {
         internal readonly Stopwatch Quiet=new Stopwatch();
         internal DraftSentence Pending;
         internal string VisibleAnswer;
-        internal Rect Bounds;
+        internal Rect Bounds=Rect.Empty, CaretBounds=Rect.Empty;
         internal bool Reading,Translating,Attempted,Replacing,HasAnswer;
         internal int Revision;
     }
@@ -81,15 +81,14 @@ partial class App {
     async void ToggleWriting() {
         if(writing!=null){Dismiss();return;}
         var hwnd=Selection.GetForegroundWindow();
-        if(!QqEditor.IsQq(hwnd)) return;
         Dismiss();
         var s=new WritingSession();
         writing=s;
         try {
-            var editor=await QqEditor.OpenAsync(hwnd);
+            var editor=await DraftEditor.OpenAsync(hwnd);
             if(s.Closed) {if(editor!=null) editor.Close(); return;}
             s.Editor=editor;
-            if(s.Editor==null) { WritingFailure(s,"请在 QQ 聊天输入框中开启英文预览。");return; }
+            if(s.Editor==null) { WritingFailure(s,"请在支持文本输入的编辑框中开启英文预览。");return; }
             s.OnForeground=(hook,evt,window,obj,child,thread,time)=>{
                 if(!s.Closed && window!=hwnd) Dismiss();
             };
@@ -97,17 +96,26 @@ partial class App {
             s.Timer.Interval=TimeSpan.FromMilliseconds(100);
             s.Timer.Tick+=(sender,args)=>RefreshWriting(s);
             s.Timer.Start(); RefreshWriting(s);
-        } catch(Exception) {WritingFailure(s,"无法读取此 QQ 编辑器，英文预览已关闭。");}
+        } catch(Exception) {WritingFailure(s,"无法读取此编辑框，英文预览已关闭。");}
     }
     void WritingFailure(WritingSession s,string message) {
         if(s.Closed) return;
         Dismiss();
         tray.ShowBalloonTip(2200,"译澈",message,System.Windows.Forms.ToolTipIcon.Info);
     }
-    void Observe(WritingSession s,QqEditor.Snapshot snapshot) {
+    void Observe(WritingSession s,DraftEditor.Snapshot snapshot) {
         if(snapshot==null) {Dismiss();return;}
         bool moved=s.Bounds!=snapshot.Bounds;
         s.Bounds=snapshot.Bounds;
+        var source=card==null?null:PresentationSource.FromVisual(card);
+        var target=(source ?? sink).CompositionTarget;
+        var transform=target==null?System.Windows.Media.Matrix.Identity:target.TransformFromDevice;
+        var caret=WritingPlacement.VisibleCaret(s.Bounds,snapshot.CaretBounds);
+        if(!caret.IsEmpty && (s.Bounds.Height*transform.M22<=WritingPlacement.SmallEditorHeight || !WritingWorkArea(caret).Contains(caret)))
+            caret=Rect.Empty;
+        if(moved || WritingPlacement.CaretMoved(Rect.Transform(s.CaretBounds,transform),Rect.Transform(caret,transform))) {
+            moved=true; s.CaretBounds=caret;
+        }
         if(snapshot.Composing) {
             if(card==null || !card.IsVisible) ShowWriting(s,"输入中文后显示英文",false);
             else if(moved) Place();
@@ -120,7 +128,7 @@ partial class App {
                 SetSpinner(s.Pending!=null);
                 if(moved) Place();
             } else {
-                ShowWriting(s,s.Pending==null?"输入中文后显示英文":"译文更新中…",s.Pending!=null);
+                ShowWriting(s,s.Pending==null?"输入中文后显示英文":"译文更新中…",s.Pending!=null,moved);
             }
         } else if(moved) Place();
     }
@@ -131,9 +139,9 @@ partial class App {
             var shot=await Task.Run(()=>s.Editor.Read());
             if(s.Closed || s.Replacing) return;
             Observe(s,shot);
-            if(!s.Closed && s.Pending!=null && !s.Attempted && !s.Translating && s.Quiet.ElapsedMilliseconds>=500)
+            if(!s.Closed && !shot.Composing && s.Pending!=null && !s.Attempted && !s.Translating && s.Quiet.ElapsedMilliseconds>=500)
                 TranslateWriting(s);
-        } catch(Exception) {WritingFailure(s,"QQ 输入框已变化，英文预览已关闭。");}
+        } catch(Exception) {WritingFailure(s,"输入框已变化，英文预览已关闭。");}
         finally {s.Reading=false;}
     }
     async void TranslateWriting(WritingSession s) {
@@ -165,7 +173,7 @@ partial class App {
         int revision=s.Revision;
         s.Replacing=true;
         try {
-            // Let the physical shortcut modifiers go before injecting Unicode into QQ.
+            // Let the physical shortcut modifiers go before injecting Unicode into the editor.
             for(int i=0;i<50 && MouseModifiers()!=0;i++) {
                 await Task.Delay(20);
                 if(s.Closed) return;
@@ -184,7 +192,7 @@ partial class App {
                 ShowWriting(s,"已替换当前句",false);
             }
         } catch(InvalidOperationException ex) {WritingFailure(s,ex.Message);}
-          catch(Exception) {WritingFailure(s,"QQ 输入框已变化，请检查草稿后重新开启预览。");}
+          catch(Exception) {WritingFailure(s,"输入框已变化，请检查草稿后重新开启预览。");}
         finally {s.Replacing=false;}
     }
     FrameworkElement spinner;
@@ -204,31 +212,67 @@ partial class App {
             spinner.Visibility=Visibility.Collapsed;
         }
     }
-    void ShowWriting(WritingSession s,string message,bool spin=false) {
+    void ShowWriting(WritingSession s,string message,bool spin=false,bool moved=false) {
         if(s.Closed) return;
         if(card==null) BuildCard();
         SetSpinner(spin);
-        body.Text=message; scroll.ScrollToTop();
+        if(body.Text!=message) {body.Text=message; scroll.ScrollToTop();}
         language.Visibility=copy.Visibility=retry.Visibility=Visibility.Collapsed;
         if(!card.IsVisible) {
             var handle=new WindowInteropHelper(card).EnsureHandle();
             SetWindowLong(handle,-20,GetWindowLong(handle,-20)|0x08000000);
             card.Show();UpdateMouse();
-        }
-        card.UpdateLayout(); Place();
+            card.UpdateLayout(); Place();
+        } else if(moved) Place(); // SizeChanged handles a new answer that changes the card height.
     }
     void PlaceWriting(WritingSession s,System.Windows.Media.Matrix transform) {
-        var rect=s.Bounds;
-        if(rect.Width<=0 || rect.Height<=0) return;
-        var area=System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point((int)rect.X,(int)rect.Y)).WorkingArea;
-        var p=transform.Transform(rect.TopLeft);
-        var a=transform.Transform(new Point(area.Left,area.Top));
-        var z=transform.Transform(new Point(area.Right,area.Bottom));
-        card.Left=Math.Max(a.X,Math.Min(p.X,z.X-card.ActualWidth));
-        card.Top=Math.Max(a.Y,p.Y-card.ActualHeight-4);
-        DockPanel.SetDock(tip,Dock.Bottom);
+        if(s.Bounds.IsEmpty || card.ActualWidth<=0 || card.ActualHeight<=0) return;
+        var work=WritingWorkArea(s.CaretBounds.IsEmpty?s.Bounds:s.CaretBounds);
+        var area=Rect.Transform(work,transform);
+        var bounds=Rect.Transform(s.Bounds,transform);
+        var caret=Rect.Transform(s.CaretBounds,transform);
+        var place=WritingPlacement.Calculate(bounds,caret,area,card.ActualWidth,card.ActualHeight);
+        card.Left=place.Left; card.Top=place.Top;
+        DockPanel.SetDock(tip,place.Below?Dock.Top:Dock.Bottom);
         tip.RenderTransformOrigin=new Point(.5,.5);
-        tip.RenderTransform=new System.Windows.Media.ScaleTransform(1,-1);
-        tip.Margin=new Thickness(20,0,0,0);
+        tip.RenderTransform=place.Below?System.Windows.Media.Transform.Identity:TipDown;
+        tip.Margin=new Thickness(place.TipLeft,0,0,0);
+    }
+    static Rect WritingWorkArea(Rect anchor) {
+        var screen=System.Windows.Forms.Screen.FromRectangle(System.Drawing.Rectangle.FromLTRB(
+            (int)Math.Floor(anchor.Left),(int)Math.Floor(anchor.Top),(int)Math.Ceiling(anchor.Right),(int)Math.Ceiling(anchor.Bottom)));
+        var work=screen.WorkingArea;
+        return new Rect(work.Left,work.Top,work.Width,work.Height);
+    }
+    static readonly System.Windows.Media.ScaleTransform TipDown=new System.Windows.Media.ScaleTransform(1,-1);
+}
+
+internal struct WritingPlacement {
+    internal const double SmallEditorHeight=140;
+    internal double Left,Top,TipLeft;
+    internal bool Below;
+
+    internal static Rect VisibleCaret(Rect bounds,Rect caret) {
+        return !caret.IsEmpty && caret.Width>0 && caret.Height>0 && bounds.Contains(caret) ? caret : Rect.Empty;
+    }
+    internal static bool CaretMoved(Rect last,Rect next) {
+        if(last.IsEmpty || next.IsEmpty) return last!=next;
+        return Math.Abs(next.Top-last.Top)>=Math.Max(2,Math.Min(last.Height,next.Height)/2) ||
+               Math.Abs(next.Left-last.Left)>=32;
+    }
+    static double Clamp(double value,double min,double max) {
+        return Math.Max(min,Math.Min(value,max));
+    }
+    internal static WritingPlacement Calculate(Rect bounds,Rect caret,Rect area,double width,double height) {
+        var anchor=bounds;
+        if(bounds.Height>SmallEditorHeight && !VisibleCaret(bounds,caret).IsEmpty && area.Contains(caret)) anchor=caret;
+        double center=anchor.Left+anchor.Width/2;
+        double left=Clamp(center-width/2,area.Left,area.Right-width);
+        double above=anchor.Top-height-6;
+        bool below=above<area.Top && area.Bottom-anchor.Bottom>anchor.Top-area.Top;
+        return new WritingPlacement {
+            Left=left, Top=Clamp(below?anchor.Bottom+6:above,area.Top,area.Bottom-height), Below=below,
+            TipLeft=Clamp(center-left-8,12,width-38)
+        };
     }
 }

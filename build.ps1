@@ -30,8 +30,19 @@ public sealed class GlossaImport : ITypeLibImporterNotifySink {
 $tempDll = Join-Path $env:TEMP ('GlossaUia' + [Guid]::NewGuid().ToString('N') + '.dll')
 Push-Location $PSScriptRoot
 try {
+    $requested = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)
+    if ($requested -eq (Join-Path $PSScriptRoot 'Glossa.exe') -and (Test-Path -LiteralPath $requested)) {
+        try {
+            $probe = [IO.File]::Open($requested, 'Open', 'Write', 'ReadWrite, Delete')
+            $probe.Dispose()
+        } catch [IO.IOException] {
+            if (($_.Exception.HResult -band 0xffff) -notin 32,33,1224) {throw}
+            $OutputPath = Join-Path $PSScriptRoot 'Glossa-test.exe'
+            Write-Output "Glossa.exe 正被占用，测试构建输出到 $OutputPath"
+        }
+    }
     [GlossaImport]::Create($tempDll)
-    & "$fx\csc.exe" /nologo /utf8output /codepage:65001 /target:winexe /win32icon:app-icon.ico "/out:$OutputPath" "/link:$tempDll" /resource:Popup.xaml,Popup.xaml /resource:Preview.xaml,Preview.xaml /resource:Settings.xaml,Settings.xaml /resource:Hotkeys.xaml,Hotkeys.xaml /resource:argos_worker.py,argos_worker.py /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xaml.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll @refs App.cs TrayMenu.cs GlassAppearance.cs PopupGlass.cs Selection.cs LocalTranslator.cs ArgosTranslator.cs QqEditor.cs WritingPreview.cs
+    & "$fx\csc.exe" /nologo /utf8output /codepage:65001 /target:winexe /win32icon:app-icon.ico "/out:$OutputPath" "/link:$tempDll" /resource:Popup.xaml,Popup.xaml /resource:Preview.xaml,Preview.xaml /resource:Settings.xaml,Settings.xaml /resource:Hotkeys.xaml,Hotkeys.xaml /resource:argos_worker.py,argos_worker.py /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xaml.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll @refs App.cs TrayMenu.cs GlassAppearance.cs PopupGlass.cs Selection.cs LocalTranslator.cs ArgosTranslator.cs DraftEditor.cs QqEditor.cs WritingPreview.cs
     if ($LASTEXITCODE) {throw '编译失败'}
 } finally {
     Pop-Location

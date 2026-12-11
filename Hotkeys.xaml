@@ -29,8 +29,8 @@
    <StackPanel Margin="20,12,20,0">
   <ComboBox x:Name="BindingChoice" SelectedIndex="0" Margin="0,0,0,8" AutomationProperties.Name="快捷键用途">
    <ComboBoxItem Content="划词翻译"/>
-   <ComboBoxItem Content="QQ · 开关英文预览"/>
-   <ComboBoxItem Content="QQ · 替换当前句"/>
+   <ComboBoxItem Content="写作 · 开关英文预览"/>
+   <ComboBoxItem Content="写作 · 替换当前句"/>
   </ComboBox>
   <TextBlock Text="点击键帽，或直接按下键盘组合。鼠标侧键也可以在此窗口录入。" TextWrapping="Wrap" Margin="0,0,0,12"/>
   <GroupBox Header="当前选择"><WrapPanel x:Name="SelectionCaps" Margin="8,4,8,8"/></GroupBox>
