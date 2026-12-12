@@ -27,6 +27,9 @@ partial class App {
         readonly RadioButton basicChoice, modelChoice;
         readonly TextBlock intro, packInfo, modelInfo, status, result;
         readonly ProgressBar progress;
+        readonly TabItem home;
+        readonly ContentControl translation, recognition, proofreading;
+        readonly Button translationRow;
         readonly Style primary, secondary;
         readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         CancellationTokenSource running;
@@ -55,10 +58,15 @@ partial class App {
             status = (TextBlock)shell.FindName("EngineStatus");
             result = (TextBlock)shell.FindName("TestResult");
             progress = (ProgressBar)shell.FindName("SetupProgress");
+            home = (TabItem)shell.FindName("HomeTab");
+            translation = (ContentControl)shell.FindName("TranslationState");
+            recognition = (ContentControl)shell.FindName("RecognitionState");
+            proofreading = (ContentControl)shell.FindName("ProofreadingState");
+            translationRow = (Button)shell.FindName("TranslationRow");
 
             if (welcome) {
                 intro.Text = "欢迎使用译澈。安装基础组件后，就能在本机离线划词和截图翻译。";
-                status.Text = "也可以稍后双击托盘图标，在「翻译引擎」中继续。";
+                status.Text = "也可以稍后双击托盘图标，在「组件管理」中继续。";
             }
             basicChoice.IsChecked = welcome || app.useArgos;
             modelChoice.IsChecked = basicChoice.IsChecked != true;
@@ -85,16 +93,30 @@ partial class App {
                 lifetime.Cancel();
                 lifetime.Dispose();
             };
-            // Only contact the loopback service if this tab is actually used.
+            // Both views use the same read-only loopback probe. It never starts a service or downloads a model.
             var pages = (TabControl)shell.FindName("Pages");
             var engine = (TabItem)shell.FindName("EngineTab");
-            window.Loaded += (s,e) => { if (engine.IsSelected) Detect(); };
+            window.Loaded += (s,e) => { if (engine.IsSelected || home.IsSelected) Detect(); };
             pages.SelectionChanged += (s,e) => {
-                if (window.IsLoaded && e.Source == pages && engine.IsSelected && running == null) {
-                    if (app.components.BasicReady) ShowShortcuts();
-                    Detect();
-                }
+                if (!window.IsLoaded || e.Source != pages || (!engine.IsSelected && !home.IsSelected)) return;
+                if (engine.IsSelected && app.components.BasicReady) ShowShortcuts();
+                if (running == null && !detecting) Detect();
+                else if (home.IsSelected) RefreshHome();
             };
+        }
+
+        void RefreshHome() {
+            // Show the active engine, not an unsaved radio-button selection.
+            bool complete = app.components.BasicReady;
+            string modelState = detecting ? "检测中…" : !state.HasValue ? "检测失败" :
+                state == State.Ready ? "已就绪" : state == State.Stopped ? "待启动" :
+                state == State.MissingModel ? "缺少模型" : "待安装";
+            bool both = ArgosAvailable && app.argos.Installed("en_zh") && app.argos.Installed("zh_en");
+            translationRow.ToolTip = app.useArgos ? "当前翻译引擎为 Argos" : "当前翻译引擎为 Ollama";
+            translation.Content = !app.useArgos ? modelState : repair ? "需修复" :
+                both ? "已就绪" : ArgosAvailable ? "仅单向可用" : "待安装";
+            recognition.Content = repair ? "需修复" : complete ? "已就绪" : ArgosAvailable ? "待补齐" : "待安装";
+            proofreading.Content = modelState;
         }
 
         void ChoiceChanged(object sender, RoutedEventArgs e) {
@@ -119,16 +141,19 @@ partial class App {
             save.Style = usable ? primary : secondary;
             progress.Visibility = cancel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
             cancel.IsEnabled = busy;
+            if (home.IsSelected) RefreshHome();
         }
         static string Shortcut(uint modifiers, uint key) {
             return ((modifiers & 2) != 0 ? "Ctrl + " : "") + ((modifiers & 1) != 0 ? "Alt + " : "") +
                 ((modifiers & 4) != 0 ? "Shift + " : "") + KeyName(key);
         }
         void ShowShortcuts() {
-            intro.Text = "选中文字后按 " + Shortcut(app.mods, app.vk) + " 翻译。" +
+            bool enabled = IsSide(app.vk) ? app.mouseHook != IntPtr.Zero : app.keyboardRegistered;
+            intro.Text = (enabled ? "关闭设置后，选中文字按 " + Shortcut(app.mods, app.vk) + " 翻译。" :
+                "请在「快捷键」中设置可用的划词按键。") +
                 (app.actionRegistered[ScreenshotAction] ?
                     "按 " + Shortcut(app.actionMods[ScreenshotAction], app.actionKeys[ScreenshotAction]) + " 框选截图，按 Esc 取消。" :
-                    "请在「翻译快捷键」中设置可用的截图按键。");
+                    "请在「快捷键」中设置可用的截图按键。");
         }
         void RefreshBasic() {
             var ready = app.components.BasicReady;
@@ -149,6 +174,7 @@ partial class App {
         async void Detect() {
             int id = ++detection;
             detecting = true;
+            if (home.IsSelected) RefreshHome();
             model.Content = "检测中…"; model.IsEnabled = false;
             try {
                 var detected = await app.translator.Detect(lifetime.Token);

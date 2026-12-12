@@ -328,11 +328,11 @@ try{
         WriteDraft 'Hello 世界'
         WaitProof {(PopupText) -match '中译英.*英文纠错'} 'manual choice'
         ClickWritingButton '中译英'
-        WaitProof {(PopupText) -match '采纳当前句.*中译英.*[A-Za-z].*英文纠错'} 'manual translation'
+        WaitProof {(PopupText) -match '中译英.*[A-Za-z].*采纳当前句.*英文纠错'} 'manual translation'
         "PASS ambiguous input can be switched without taking focus [$(PopupText)]"
     }
     WriteDraft '这个 API 返回 404'
-    WaitProof {(PopupText) -match '采纳当前句.*中译英.*API.*404'} 'Chinese translation'
+    WaitProof {(PopupText) -match '中译英.*API.*404.*采纳当前句'} 'Chinese translation'
     "PASS Argos still available [$(PopupText)]"
     Shortcut
     Pump 200

@@ -10,7 +10,7 @@ using System.Windows.Markup;
 
 
 public class GlassAppearance {
-    public int Rgb = 0xE6F1F7;
+    public int Rgb = 0xEFF7FF;
     public int Transparency = 26;
     public bool Blur = true;
     public int Gradient = 35;
@@ -43,12 +43,16 @@ public class GlassAppearance {
                              (byte)Math.Round(color.G+(target.G-color.G)*strength),
                              (byte)Math.Round(color.B+(target.B-color.B)*strength));
     }
+    static double Luminance(Color color){
+        // ScRGB channels are linear, unlike byte RGB values.
+        return .2126*color.ScR + .7152*color.ScG + .0722*color.ScB;
+    }
     internal void Apply(Border face,System.Windows.Shapes.Path tip,TextBlock body){
         Color color=Color.FromRgb((byte)(Rgb>>16),(byte)(Rgb>>8),(byte)Rgb);
         var fill=((LinearGradientBrush)face.Background).Clone();
         fill.GradientStops[0].Color=Mix(color,Colors.White,Gradient/100.0);
         fill.GradientStops[1].Color=color;
-        fill.GradientStops[2].Color=Mix(color,Colors.Black,Gradient/800.0);
+        fill.GradientStops[2].Color=Mix(color,Colors.Black,Gradient/1500.0);
         face.Background=fill;
         fill.Opacity=1-Transparency/100.0;
         tip.Fill=new SolidColorBrush(fill.GradientStops[0].Color){Opacity=fill.Opacity};
@@ -59,15 +63,31 @@ public class GlassAppearance {
         var shadow=((DropShadowEffect)face.Effect).Clone();
         shadow.Opacity=Shadow/100.0;
         face.Effect=shadow;
-        if((color.R*0.299+color.G*0.587+color.B*0.114)<128 && Transparency<50)
-            body.Foreground=Brushes.White;
-        else body.ClearValue(TextBlock.ForegroundProperty);
+        var band=face.FindName("HeaderBand") as Border;
+        int corner=Math.Max(0,Radius-1);
+        if(band!=null)band.CornerRadius=new CornerRadius(corner,corner,0,0);
+
+        // Prefer the ink with better worst-case contrast across the tint gradient.
+        // The desktop behind it is unknown. Vary the halo, not the ink, with transparency.
+        Color navy=Color.FromRgb(17,37,62);
+        double whiteRatio=1.05/(Luminance(fill.GradientStops[0].Color)+.05);
+        double navyRatio=(Luminance(fill.GradientStops[2].Color)+.05)/(Luminance(navy)+.05);
+        bool white=whiteRatio>navyRatio;
+        body.Foreground=white ? Brushes.White : new SolidColorBrush(navy);
+        double halo=Math.Max((Transparency-30)/70.0,(4.5-Math.Max(whiteRatio,navyRatio))/4.5);
+        body.Effect=halo<=0 ? null : new DropShadowEffect {
+            Color=white ? Colors.Black : Colors.White,BlurRadius=2,ShadowDepth=0,Opacity=halo
+        };
+        var icon=face.FindName("HeadingIcon") as TextBlock;
+        if(icon!=null)icon.Foreground=new SolidColorBrush(white ? Color.FromRgb(182,222,255) : Color.FromRgb(21,101,202));
     }
 
     static Slider AddSlider(StackPanel panel,string name,int value,int max,string unit){
-        var row=new DockPanel{Margin=new Thickness(0,3,0,3)};
-        var label=new Label{Content=name,Width=78,Padding=new Thickness(0),VerticalAlignment=VerticalAlignment.Center};
-        var number=new TextBlock{Width=43,TextAlignment=TextAlignment.Right,VerticalAlignment=VerticalAlignment.Center};
+        var row=new DockPanel{MinHeight=34};
+        var label=new Label{Content=name,Width=90,Padding=new Thickness(0),VerticalAlignment=VerticalAlignment.Center};
+        label.SetResourceReference(Control.ForegroundProperty,"SettingsInk");
+        var number=new TextBlock{Width=56,TextAlignment=TextAlignment.Right,VerticalAlignment=VerticalAlignment.Center};
+        number.SetResourceReference(TextBlock.ForegroundProperty,"SettingsMuted");
         DockPanel.SetDock(number,Dock.Right);
         row.Children.Add(label);row.Children.Add(number);
         var slider=new Slider{Minimum=0,Maximum=max,Value=value,IsSnapToTickEnabled=true,TickFrequency=1,
@@ -84,8 +104,8 @@ public class GlassAppearance {
         DockPanel panel,sample;
         using(var stream=typeof(App).Assembly.GetManifestResourceStream("Preview.xaml"))panel=(DockPanel)XamlReader.Load(stream);
         using(var stream=typeof(App).Assembly.GetManifestResourceStream("Popup.xaml"))sample=(DockPanel)XamlReader.Load(stream);
-        sample.MaxWidth=350;
-        sample.Margin=new Thickness(20,6,20,12);
+        sample.MaxWidth=384;
+        sample.Margin=new Thickness(26,5,26,18);
         var slot=(Grid)panel.FindName("PreviewSlot");
         slot.Children.Add(sample);
         var face=(Border)sample.FindName("Surface");
@@ -107,23 +127,36 @@ public class GlassAppearance {
         var tip=(System.Windows.Shapes.Path)sample.FindName("Tip");
         tip.Margin=new Thickness(20,0,0,0);
         var body=(TextBlock)sample.FindName("Body");
-        body.Text="这是一段示例译文。";
+        var word=(TextBlock)sample.FindName("SourceWord");
+        word.Text="Inference";word.Visibility=Visibility.Visible;
+        body.Text="推理";body.FontSize=27;body.LineHeight=36;body.FontWeight=FontWeights.Bold;
+        var direction=(Button)sample.FindName("Direction");
+        direction.Focusable=direction.IsHitTestVisible=false;
+        sample.Cursor=System.Windows.Input.Cursors.SizeAll;
         sample.ToolTip="拖动可更换预览位置";
-        sample.MouseLeftButtonDown+=(s,e)=>w.DragMove();
+        sample.MouseLeftButtonDown+=(s,e)=>{
+            if(w.WindowState==WindowState.Normal && e.LeftButton==System.Windows.Input.MouseButtonState.Pressed)
+                w.DragMove();
+        };
         var basic=(StackPanel)panel.FindName("Basic");
         var advanced=(StackPanel)panel.FindName("Advanced");
         var save=(Button)panel.FindName("SaveButton");
         var align=PopupGlass.Attach(w,face,()=>draft.Blur && face.IsVisible);
         var colors=new StackPanel();
-        var swatch=new Border{Width=20,Height=14,Margin=new Thickness(0,0,6,0),BorderThickness=new Thickness(1),BorderBrush=Brushes.Gray};
+        var swatch=new Border{Width=24,Height=18,CornerRadius=new CornerRadius(4),Margin=new Thickness(0,0,9,0),BorderThickness=new Thickness(1)};
+        swatch.SetResourceReference(Border.BorderBrushProperty,"SettingsKeyBorder");
         var colorText=new TextBlock();
         var colorHeader=new StackPanel{Orientation=Orientation.Horizontal};
         colorHeader.Children.Add(swatch);colorHeader.Children.Add(colorText);
-        basic.Children.Add(new Expander{Header=colorHeader,Content=colors});
+        var tint=new Expander{Header=colorHeader,Content=colors,Margin=new Thickness(0,0,0,6),HorizontalContentAlignment=HorizontalAlignment.Stretch};
+        tint.SetResourceReference(Control.ForegroundProperty,"SettingsInk");
+        AutomationProperties.SetName(tint,"玻璃颜色");
+        basic.Children.Add(tint);
         var red=AddSlider(colors,"红",(Rgb>>16)&255,255,"");
         var green=AddSlider(colors,"绿",(Rgb>>8)&255,255,"");
         var blue=AddSlider(colors,"蓝",Rgb&255,255,"");
         var picker=new Button{Content="更多颜色…",HorizontalAlignment=HorizontalAlignment.Left};
+        picker.SetResourceReference(FrameworkElement.StyleProperty,"PageSecondary");
         colors.Children.Add(picker);
         picker.Click+=(s,e)=>{
             using(var dialog=new System.Windows.Forms.ColorDialog{FullOpen=true,Color=System.Drawing.Color.FromArgb((int)red.Value,(int)green.Value,(int)blue.Value)}){
@@ -136,6 +169,7 @@ public class GlassAppearance {
         };
         var transparency=AddSlider(basic,"玻璃透明度",Transparency,100,"%");
         var blur=new CheckBox{Content="背景模糊",IsChecked=Blur,Margin=new Thickness(0,6,0,0)};
+        blur.SetResourceReference(Control.ForegroundProperty,"SettingsInk");
         basic.Children.Add(blur);
         var gradient=AddSlider(advanced,"渐变强度",Gradient,100,"%");
         var highlight=AddSlider(advanced,"边缘高光",Highlight,100,"%");
@@ -153,7 +187,8 @@ public class GlassAppearance {
             if(SystemParameters.HighContrast){
                 face.Background=tip.Fill=SystemColors.WindowBrush;
                 face.BorderBrush=tip.Stroke=body.Foreground=SystemColors.WindowTextBrush;
-
+                ((Border)sample.FindName("HeaderBand")).Background=SystemColors.WindowBrush;
+                ((TextBlock)sample.FindName("HeadingIcon")).Foreground=SystemColors.WindowTextBrush;
             }else{
                 draft.Apply(face,tip,body);
                 shapePreview();

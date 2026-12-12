@@ -287,8 +287,7 @@ partial class App {
             spinner.Visibility=Visibility.Collapsed;
         }
     }
-    DockPanel writingHeader;
-    TextBlock writingTitle,writingShortcut,writingReason;
+    TextBlock writingReason;
     Button writingTranslate,writingProofread,writingSkip,writingRetry;
     IntPtr WritingMouseActivate(IntPtr hwnd,int message,IntPtr w,IntPtr l,ref bool handled) {
         const int WM_MOUSEACTIVATE=0x0021, MA_NOACTIVATE=3;
@@ -297,9 +296,6 @@ partial class App {
         return new IntPtr(MA_NOACTIVATE);
     }
     void BindWritingCard(DockPanel layout,WrapPanel row) {
-        writingHeader=(DockPanel)layout.FindName("WritingHeader");
-        writingTitle=(TextBlock)layout.FindName("WritingTitle");
-        writingShortcut=(TextBlock)layout.FindName("WritingShortcut");
         writingReason=(TextBlock)layout.FindName("WritingReason");
         writingTranslate=Action("中译英",()=>ChooseWritingMode(WritingMode.Translate));
         writingProofread=Action("英文纠错",()=>ChooseWritingMode(WritingMode.Proofread));
@@ -316,16 +312,11 @@ partial class App {
     void ClearWritingCard() {
         if(card==null) return;
         SetSpinner(false); card.Hide();
-        writingHeader.Visibility=writingReason.Visibility=configure.Visibility=Visibility.Collapsed;
+        copyAttempt++;
+        writingFooter.Visibility=reasonRow.Visibility=configure.Visibility=Visibility.Collapsed;
         writingTranslate.Visibility=writingProofread.Visibility=writingRetry.Visibility=writingSkip.Visibility=Visibility.Collapsed;
-        writingReason.Text=writingTitle.Text=writingShortcut.Text="";
+        writingReason.Text="";
         body.Inlines.Clear();
-    }
-    string WritingShortcut() {
-        if(!actionRegistered[ReplaceAction]) return "请在设置中绑定采纳键";
-        uint mods=actionMods[ReplaceAction];
-        return ((mods&2)!=0?"Ctrl + ":"")+((mods&1)!=0?"Alt + ":"")+((mods&4)!=0?"Shift + ":"")+
-            KeyName(actionKeys[ReplaceAction])+"  采纳当前句";
     }
     void ShowCorrection(WritingSuggestion suggestion) {
         body.Inlines.Clear();
@@ -339,14 +330,14 @@ partial class App {
                     FontWeight=FontWeights.Bold, TextDecorations=TextDecorations.Underline
                 };
                 if(!SystemParameters.HighContrast) run.Background=new System.Windows.Media.SolidColorBrush(
-                    System.Windows.Media.Color.FromArgb(52,30,180,145));
+                    System.Windows.Media.Color.FromArgb(82,70,219,175));
                 body.Inlines.Add(run);
             }
             position=change.Start+change.Length;
         }
         if(position<suggestion.Text.Length) body.Inlines.Add(suggestion.Text.Substring(position));
         writingReason.Text=(deleted.Count==0 ? "" : "删去「"+String.Join("、",deleted)+"」  ")+suggestion.Reason;
-        writingReason.Visibility=Visibility.Visible;
+        reasonRow.Visibility=Visibility.Visible;
     }
     void ShowWriting(WritingSession s,string message,WritingSuggestion suggestion=null,
                      bool busy=false,bool missing=false,bool error=false) {
@@ -355,17 +346,14 @@ partial class App {
         if(card==null) BuildCard();
         s.VisibleAnswer=suggestion==null ? null : suggestion.Text;
         SetSpinner(busy);
-        language.Visibility=copy.Visibility=retry.Visibility=Visibility.Collapsed;
+        inlineCopy.Visibility=shotFooter.Visibility=retry.Visibility=Visibility.Collapsed;
         configure.Visibility=missing || error ? Visibility.Visible : Visibility.Collapsed;
         writingRetry.Visibility=error ? Visibility.Visible : Visibility.Collapsed;
         writingSkip.Visibility=missing ? Visibility.Visible : Visibility.Collapsed;
         bool mixed=s.Pending!=null && EnglishProofreading.Mixed(s.Pending.Text);
         writingTranslate.Visibility=mixed && s.Mode!=WritingMode.Translate ? Visibility.Visible : Visibility.Collapsed;
         writingProofread.Visibility=mixed && s.Mode!=WritingMode.Proofread ? Visibility.Visible : Visibility.Collapsed;
-        writingHeader.Visibility=Visibility.Visible;
-        writingTitle.Text=s.Mode==WritingMode.Proofread?"英文纠错":s.Mode==WritingMode.Translate?"中译英":"写作预览";
-        writingShortcut.Text=suggestion==null ? "" : WritingShortcut();
-        writingReason.Visibility=Visibility.Collapsed;
+        PresentWriting(s.Mode,suggestion!=null);
         if(suggestion!=null && suggestion.Changes!=null) ShowCorrection(suggestion);
         else body.Text=message;
         scroll.ScrollToTop();
@@ -384,6 +372,12 @@ partial class App {
         if(s.Bounds.IsEmpty || card.ActualWidth<=0 || card.ActualHeight<=0) return;
         var work=WritingWorkArea(s.CaretBounds.IsEmpty?s.Bounds:s.CaretBounds);
         var area=Rect.Transform(work,transform);
+        if(pinned){
+            // A refreshed suggestion can be taller. Keep even a pinned card inside the work area.
+            card.Top=Math.Max(area.Top,Math.Min(card.Top,area.Bottom-card.ActualHeight));
+            card.Left=Math.Max(area.Left,Math.Min(card.Left,area.Right-card.ActualWidth));
+            return;
+        }
         var bounds=Rect.Transform(s.Bounds,transform);
         var caret=Rect.Transform(s.CaretBounds,transform);
         var place=WritingPlacement.Calculate(bounds,caret,area,card.ActualWidth,card.ActualHeight);

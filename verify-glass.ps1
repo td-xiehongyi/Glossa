@@ -34,7 +34,8 @@ try{
  $card.Show();$card.UpdateLayout()
  foreach($mode in 'white','black','stripes'){
  Paint $mode
- $sample=Sample $card 170 38
+ # The title strip now occupies y=38. Sample the empty area beside the fixture's text.
+ $sample=Sample ($card.Content.FindName('Body')) 155 12
  "$mode mean=$($sample.mean) range=$($sample.range)"
  switch($mode){white{$white=$sample.mean} black{$black=$sample.mean} stripes{$range=$sample.range}}
  }

@@ -84,6 +84,9 @@ public static class HotkeyTestInput {
  $up=$mouse.Invoke($app,@(0,[IntPtr]0x20C,$data))
  if($up -ne [IntPtr]1 -or $t.GetField('pressedSide',$f).GetValue($app) -ne 0){throw 'Paired release'}
  $t.GetField('setting',$f).SetValue($app,$false)
+ # Exercise the tray path for an existing user. A clean profile opens the first-run engine page.
+ [void][IO.Directory]::CreateDirectory($dir)
+ [IO.File]::WriteAllText((Join-Path $dir 'welcome-v1.txt'),'skipped')
  $timer=New-Object Windows.Threading.DispatcherTimer
  $timer.Interval=[TimeSpan]::FromMilliseconds(150)
  $timer.Add_Tick({
@@ -92,6 +95,8 @@ public static class HotkeyTestInput {
   try{
    if($w.Title -ne 'Glossa 设置'){throw 'Settings window title mismatch'}
    $pages=$w.Content.FindName('Pages')
+   if($pages.SelectedIndex -ne 3){throw "Expected settings overview on launch. Actual index=$($pages.SelectedIndex) title=$($w.Content.FindName('PageHeading').Text) loaded=$($w.IsLoaded) visible=$($w.IsVisible)"}
+   $pages.SelectedIndex=0;$w.UpdateLayout()
    $panel=$pages.Items[0].Content
    $rows=$panel.FindName('KeyboardRows')
    $caps=$panel.FindName('SelectionCaps')
@@ -183,7 +188,7 @@ public static class HotkeyTestInput {
  $hook=$t.GetField('mouseHook',$f).GetValue($app)
  if($hook -ne [IntPtr]::Zero){$null=$t.GetMethod('UnhookWindowsHookEx',$st).Invoke($null,@($hook))}
  [Runtime.InteropServices.Marshal]::FreeHGlobal($data);$sink.Dispose()
- foreach($name in 'hotkey.txt','writing-preview.txt','writing-replace.txt','screenshot.txt'){
+ foreach($name in 'hotkey.txt','writing-preview.txt','writing-replace.txt','screenshot.txt','welcome-v1.txt'){
   $created=Join-Path $dir $name
   if([IO.File]::Exists($created)){[IO.File]::Delete($created)}
  }

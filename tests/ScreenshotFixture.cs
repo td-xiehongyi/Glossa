@@ -223,6 +223,9 @@ public static class ScreenshotFixture {
         RenderCard(card);
         Console.WriteLine("PASS global shortcut, mask, size, reverse drag, only selected text, card placement and expander");
         if(testClipboard)await CheckCopyActions(source,answer);
+        Check(((Button)Field("more")).IsVisible && !((Button)Field("retry")).IsVisible,"secondary actions should start closed");
+        Tap("more");
+        card.UpdateLayout();
         Check(((Button)Field("retry")).IsVisible && (string)((Button)Field("retry")).Content=="重新翻译","retranslate action");
         var first=Field("current");
         text.Text=""; // Retranslate the recognized source, not another screenshot.

@@ -1,130 +1,321 @@
-﻿<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" UseLayoutRounding="True">
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextElement.FontFamily="Segoe UI, Microsoft YaHei UI" TextElement.FontSize="15"
+        TextElement.Foreground="{DynamicResource SettingsInk}" BorderThickness="1"
+        BorderBrush="{DynamicResource SettingsEdge}" CornerRadius="16">
  <Border.Resources>
+  <SolidColorBrush x:Key="SettingsEdge" Color="#B6D5F0"/>
+  <SolidColorBrush x:Key="SettingsPaper" Color="#F3F9FF"/>
+  <SolidColorBrush x:Key="SettingsInk" Color="#102339"/>
+  <SolidColorBrush x:Key="SettingsMuted" Color="#425E7B"/>
+  <SolidColorBrush x:Key="SettingsLine" Color="#CBDEEF"/>
+  <SolidColorBrush x:Key="SettingsBlue" Color="#085FCF"/>
+  <SolidColorBrush x:Key="SettingsAccentText" Color="White"/>
+  <SolidColorBrush x:Key="SettingsHover" Color="#DDEEFF"/>
+  <SolidColorBrush x:Key="SettingsSelected" Color="#C9E4FF"/>
+  <SolidColorBrush x:Key="SettingsReady" Color="#1D793C"/>
+  <SolidColorBrush x:Key="SettingsKey" Color="#FCFEFF"/>
+  <SolidColorBrush x:Key="SettingsKeyBorder" Color="#A4BDDA"/>
+  <LinearGradientBrush x:Key="SettingsSidebar" StartPoint="0,0" EndPoint="1,1">
+   <GradientStop Color="#ECF7FF" Offset="0"/><GradientStop Color="#D7EAFE" Offset=".48"/><GradientStop Color="#E6F4FF" Offset="1"/>
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="SettingsHomePaper" StartPoint="0,0" EndPoint="1,1">
+   <GradientStop Color="#F7FBFF" Offset=".1"/><GradientStop Color="#EFF8FF" Offset=".74"/>
+   <GradientStop Color="#E6F5FF" Offset="1"/>
+  </LinearGradientBrush>
+  <FontFamily x:Key="SettingsIcons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
   <Style x:Key="PageFooter" TargetType="DockPanel">
    <Setter Property="DockPanel.Dock" Value="Bottom"/>
-   <Setter Property="Margin" Value="20,12,20,16"/>
+   <Setter Property="Margin" Value="26,12,26,24"/>
   </Style>
-  <Style x:Key="PageAction" TargetType="Button">
+  <Style x:Key="PageSecondary" TargetType="Button">
    <Setter Property="DockPanel.Dock" Value="Right"/>
-   <Setter Property="MinWidth" Value="80"/>
-   <Setter Property="Height" Value="32"/>
-   <Setter Property="Padding" Value="12,0"/>
+   <Setter Property="MinWidth" Value="88"/><Setter Property="MinHeight" Value="36"/>
+   <Setter Property="Padding" Value="13,6"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="HorizontalContentAlignment" Value="Center"/>
+   <Setter Property="Foreground" Value="{DynamicResource SettingsBlue}"/>
+   <Setter Property="Background" Value="{DynamicResource SettingsKey}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource SettingsKeyBorder}"/>
+   <Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Face" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+            Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="8">
+     <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".84"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".7"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value=".55"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="PageAction" TargetType="Button" BasedOn="{StaticResource PageSecondary}">
+   <Setter Property="Background" Value="{DynamicResource SettingsBlue}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource SettingsBlue}"/>
+   <Setter Property="Foreground" Value="{DynamicResource SettingsAccentText}"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style x:Key="SettingRow" TargetType="Button">
+   <Setter Property="MinHeight" Value="48"/><Setter Property="Padding" Value="6,5"/>
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="17"/>
+   <Setter Property="Foreground" Value="{DynamicResource SettingsInk}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Face" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="8">
+     <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource SettingsHover}"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource SettingsHover}"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource SettingsSelected}"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="CaptionButton" TargetType="Button" BasedOn="{StaticResource SettingRow}">
+   <Setter Property="MinHeight" Value="0"/><Setter Property="Width" Value="53"/><Setter Property="Height" Value="37"/>
+   <Setter Property="FontFamily" Value="{StaticResource SettingsIcons}"/>
+   <Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Arrow"/>
+   <Setter Property="DockPanel.Dock" Value="Right"/>
+  </Style>
+  <Style x:Key="SideNav" TargetType="RadioButton">
+   <Setter Property="GroupName" Value="Navigation"/>
+   <Setter Property="Foreground" Value="{DynamicResource SettingsInk}"/>
+   <Setter Property="Margin" Value="10,4"/><Setter Property="FontSize" Value="18"/>
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Height" Value="49"/>
+   <Setter Property="ToolTip" Value="{Binding Content,RelativeSource={RelativeSource Self}}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+    <Border x:Name="Highlight" Background="Transparent" CornerRadius="9" ClipToBounds="True">
+     <Grid>
+      <Border x:Name="Bar" Background="{DynamicResource SettingsBlue}" Width="4" HorizontalAlignment="Left" Margin="2,7,0,7" CornerRadius="2" Visibility="Hidden"/>
+      <StackPanel x:Name="NavBody" Orientation="Horizontal" VerticalAlignment="Center">
+       <TextBlock x:Name="NavIcon" FontFamily="{StaticResource SettingsIcons}" FontSize="21" TextAlignment="Center" Width="28"
+                  Margin="18,0,16,0" VerticalAlignment="Center" Text="{TemplateBinding Tag}"/>
+       <ContentPresenter x:Name="NavText" VerticalAlignment="Center"/>
+      </StackPanel>
+     </Grid>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="HorizontalContentAlignment" Value="Center">
+      <Setter TargetName="NavBody" Property="HorizontalAlignment" Value="Center"/>
+      <Setter TargetName="NavIcon" Property="Margin" Value="0"/>
+      <Setter TargetName="NavText" Property="Visibility" Value="Collapsed"/>
+     </Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Highlight" Property="Background" Value="{DynamicResource SettingsHover}"/></Trigger>
+     <Trigger Property="IsChecked" Value="True">
+      <Setter TargetName="Highlight" Property="Background" Value="{DynamicResource SettingsSelected}"/>
+      <Setter Property="Foreground" Value="{DynamicResource SettingsBlue}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/><Setter TargetName="Bar" Property="Visibility" Value="Visible"/>
+     </Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="SectionHeading" TargetType="TextBlock">
+   <Setter Property="FontSize" Value="21"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Margin" Value="0,2,0,10"/>
+  </Style>
+  <Style x:Key="Explanation" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="{DynamicResource SettingsMuted}"/><Setter Property="LineHeight" Value="25"/>
+   <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,0,0,16"/>
+  </Style>
+  <Style x:Key="Rule" TargetType="Border">
+   <Setter Property="Height" Value="1"/><Setter Property="Margin" Value="0,20,0,20"/>
+   <Setter Property="Background" Value="{DynamicResource SettingsLine}"/>
+  </Style>
+  <Style x:Key="RowIcon" TargetType="TextBlock">
+   <Setter Property="FontFamily" Value="{StaticResource SettingsIcons}"/>
+   <Setter Property="Foreground" Value="{DynamicResource SettingsBlue}"/>
+   <Setter Property="FontSize" Value="21"/><Setter Property="Width" Value="28"/>
+   <Setter Property="TextAlignment" Value="Center"/><Setter Property="Margin" Value="0,0,14,0"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="FeatureState" TargetType="ContentControl">
+   <Setter Property="DockPanel.Dock" Value="Right"/>
+   <Setter Property="Foreground" Value="{DynamicResource SettingsBlue}"/>
+   <Setter Property="FontSize" Value="16"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContentControl">
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+     <Border x:Name="Mark" Width="19" Height="19" CornerRadius="10" Margin="0,0,9,0" Visibility="Collapsed"
+             Background="{DynamicResource SettingsReady}">
+      <TextBlock FontFamily="{StaticResource SettingsIcons}" Text="&#xE73E;" FontSize="12" FontWeight="Bold"
+                 Foreground="{DynamicResource SettingsAccentText}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     </Border>
+     <ContentPresenter VerticalAlignment="Center"/>
+    </StackPanel>
+    <ControlTemplate.Triggers>
+     <Trigger Property="Content" Value="已就绪">
+      <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+      <Setter Property="Foreground" Value="{DynamicResource SettingsReady}"/>
+     </Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
   </Style>
  </Border.Resources>
- <DockPanel>
-  <Border DockPanel.Dock="Top" CornerRadius="12,12,0,0" Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
-   <Border.Style><Style TargetType="Border"><Setter Property="BorderBrush" Value="#FFB9CFDA"/><Setter Property="BorderThickness" Value="1"/></Style></Border.Style>
-   <DockPanel x:Name="TitleBar" Background="Transparent" Margin="18,10,12,9">
-    <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="×" AutomationProperties.Name="关闭设置" FontSize="19" Width="32" Background="Transparent" BorderThickness="0"/>
-    <StackPanel Orientation="Horizontal"><TextBlock Text="Glossa" FontFamily="Segoe UI" FontSize="21" FontWeight="SemiBold"/><TextBlock Text="设置" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="15"/></StackPanel>
+ <Grid>
+  <Grid.ColumnDefinitions><ColumnDefinition x:Name="SidebarColumn" Width="220"/><ColumnDefinition/></Grid.ColumnDefinitions>
+  <Border Background="{DynamicResource SettingsSidebar}" CornerRadius="15,0,0,15">
+   <DockPanel>
+    <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,21">
+     <Border Background="{DynamicResource SettingsLine}" Height="1" Margin="22,0,20,5"/>
+     <RadioButton x:Name="NavAbout" Style="{StaticResource SideNav}" Tag="&#xE946;" Content="关于"/>
+    </StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+     <StackPanel>
+      <StackPanel x:Name="Brand" Orientation="Horizontal" Background="Transparent" Height="116" Margin="22,0,0,6">
+       <Image x:Name="BrandIcon" Width="49" Height="49" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="译澈"/>
+       <TextBlock x:Name="BrandName" Text="译澈 Glossa" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="22" Margin="10,0,0,0"/>
+      </StackPanel>
+      <RadioButton x:Name="NavHome" Style="{StaticResource SideNav}" Tag="&#xE713;" Content="常规"/>
+      <RadioButton x:Name="NavKeys" Style="{StaticResource SideNav}" Tag="&#xE765;" Content="快捷键"/>
+      <RadioButton x:Name="NavTranslate" Style="{StaticResource SideNav}" Tag="&#xE8C1;" Content="翻译"/>
+      <RadioButton x:Name="NavWriting" Style="{StaticResource SideNav}" Tag="&#xE70F;" Content="写作辅助"/>
+      <RadioButton x:Name="NavAppearance" Style="{StaticResource SideNav}" Tag="&#xE790;" Content="外观"/>
+      <RadioButton x:Name="NavComponents" Style="{StaticResource SideNav}" Tag="&#xEA86;" Content="组件管理"/>
+     </StackPanel>
+    </ScrollViewer>
    </DockPanel>
   </Border>
-  <TabControl x:Name="Pages" Background="Transparent" BorderThickness="0" Padding="0">
-   <TabControl.Template><ControlTemplate TargetType="TabControl"><DockPanel>
-    <Border DockPanel.Dock="Top" Padding="15,6,15,6">
-     <Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#FFE7F1F6"/><Style.Triggers><DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True"><Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"/></DataTrigger></Style.Triggers></Style></Border.Style>
-     <TabPanel IsItemsHost="True" KeyboardNavigation.TabNavigation="Once"/>
-    </Border>
-    <Border DockPanel.Dock="Top" Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" Padding="20,16,20,12">
-     <TextBlock Text="{Binding SelectedItem.Header, RelativeSource={RelativeSource TemplatedParent}}" FontSize="19" FontWeight="SemiBold"/>
-    </Border>
-    <ContentPresenter ContentSource="SelectedContent"/>
-   </DockPanel></ControlTemplate></TabControl.Template>
-   <TabControl.Resources><Style TargetType="TabItem">
-    <Setter Property="Padding" Value="16,6"/><Setter Property="Margin" Value="0,0,6,0"/>
-    <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
-     <Border x:Name="Pill" CornerRadius="6" Padding="{TemplateBinding Padding}" Background="Transparent"><ContentPresenter ContentSource="Header"/></Border>
-     <ControlTemplate.Triggers>
-      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Pill" Property="Background" Value="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"/></Trigger>
-      <Trigger Property="IsSelected" Value="True"><Setter TargetName="Pill" Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"/><Setter Property="FontWeight" Value="Bold"/></Trigger>
-     </ControlTemplate.Triggers>
-    </ControlTemplate></Setter.Value></Setter>
-   </Style></TabControl.Resources>
-   <TabItem Header="翻译快捷键"/><TabItem Header="玻璃外观"/>
-   <TabItem Header="翻译引擎" x:Name="EngineTab">
-    <Border CornerRadius="0,0,10,10" Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
-     <DockPanel x:Name="EngineFrame" TextElement.FontWeight="Normal" TextElement.FontSize="13"
-                TextElement.FontFamily="Microsoft YaHei UI, Segoe UI">
+  <!-- The appearance preview needs an unobstructed view of the desktop behind its sample. -->
+  <Border x:Name="PagePaper" Grid.Column="1" Background="{DynamicResource SettingsHomePaper}" CornerRadius="0,15,15,0"/>
+  <DockPanel Grid.Column="1">
+   <Border x:Name="HeaderPaper" DockPanel.Dock="Top" CornerRadius="0,15,0,0">
+    <StackPanel>
+     <DockPanel x:Name="TitleBar" Background="Transparent" LastChildFill="False" Margin="0,2,4,0">
+      <Button x:Name="CloseButton" Style="{StaticResource CaptionButton}" Content="&#xE8BB;" ToolTip="关闭" AutomationProperties.Name="关闭设置"/>
+      <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" ToolTip="最大化" AutomationProperties.Name="最大化"/>
+      <Button x:Name="MinimizeButton" Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="最小化" AutomationProperties.Name="最小化"/>
+     </DockPanel>
+     <TextBlock x:Name="PageHeading" Margin="26,7,26,22" FontSize="30" FontWeight="SemiBold" Text="常规"/>
+    </StackPanel>
+   </Border>
+   <TabControl x:Name="Pages" Background="Transparent" BorderThickness="0" Padding="0"
+               Foreground="{DynamicResource SettingsInk}" FontSize="15" Focusable="False">
+    <TabControl.Template><ControlTemplate TargetType="TabControl">
+     <Grid>
+      <TabPanel IsItemsHost="True" Visibility="Collapsed"/>
+      <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
+     </Grid>
+    </ControlTemplate></TabControl.Template>
+    <TabItem Header="翻译快捷键"/>
+    <TabItem Header="玻璃外观"/>
+    <TabItem Header="翻译引擎" x:Name="EngineTab">
+     <DockPanel x:Name="EngineFrame" TextElement.FontWeight="Normal" TextElement.FontSize="15">
       <DockPanel.Resources>
-       <Style x:Key="SetupButton" TargetType="Button" BasedOn="{StaticResource PageAction}">
-        <Setter Property="Background" Value="#F2F7FB"/><Setter Property="Foreground" Value="#225475"/>
-        <Setter Property="BorderBrush" Value="#B2CDDF"/><Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-         <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" CornerRadius="6">
-          <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
-         </Border>
-         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Opacity" Value=".83"/></Trigger>
-          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Opacity" Value=".68"/></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value=".55"/></Trigger>
-         </ControlTemplate.Triggers>
-        </ControlTemplate></Setter.Value></Setter>
-        <Style.Triggers><DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True">
-         <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"/>
-         <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}"/>
-         <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}"/>
-        </DataTrigger></Style.Triggers>
-       </Style>
-       <Style x:Key="InstallButton" TargetType="Button" BasedOn="{StaticResource SetupButton}">
-        <Setter Property="Background" Value="#205D83"/><Setter Property="Foreground" Value="White"/>
-        <Setter Property="BorderBrush" Value="#205D83"/><Setter Property="FontWeight" Value="SemiBold"/>
-       </Style>
-       <Style x:Key="Rule" TargetType="Border">
-        <Setter Property="Height" Value="1"/><Setter Property="Margin" Value="0,20,0,16"/>
-        <Setter Property="Background" Value="#DDE8EF"/>
-        <Style.Triggers><DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True">
-         <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
-        </DataTrigger></Style.Triggers>
-       </Style>
-       <Style x:Key="Detail" TargetType="TextBlock">
-        <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="13"/>
-        <Setter Property="LineHeight" Value="21"/><Setter Property="Margin" Value="23,5,0,0"/>
-        <Setter Property="Foreground" Value="#425D70"/>
-        <Style.Triggers><DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True">
-         <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
-        </DataTrigger></Style.Triggers>
+       <Style x:Key="SetupButton" TargetType="Button" BasedOn="{StaticResource PageSecondary}"/>
+       <Style x:Key="InstallButton" TargetType="Button" BasedOn="{StaticResource PageAction}"/>
+       <Style x:Key="Detail" TargetType="TextBlock" BasedOn="{StaticResource Explanation}">
+        <Setter Property="FontSize" Value="14"/><Setter Property="LineHeight" Value="22"/>
+        <Setter Property="Margin" Value="23,5,0,0"/>
        </Style>
       </DockPanel.Resources>
       <DockPanel Style="{DynamicResource PageFooter}">
+       <StackPanel DockPanel.Dock="Right" x:Name="EngineActions" Orientation="Horizontal">
        <Button x:Name="SaveEngine" Content="保存" Style="{StaticResource SetupButton}"/>
        <Button x:Name="SkipSetup" Content="暂时跳过" Style="{StaticResource SetupButton}" Margin="0,0,8,0" Visibility="Collapsed"/>
+       </StackPanel>
        <Button x:Name="CancelSetup" Content="取消" Style="{StaticResource SetupButton}" Visibility="Collapsed"/>
        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-        <TextBlock x:Name="EngineStatus" TextWrapping="Wrap" LineHeight="19" MaxHeight="76" TextTrimming="CharacterEllipsis"/>
-        <ProgressBar x:Name="SetupProgress" Foreground="#22749C" Margin="0,7,0,0" Height="6" Visibility="Collapsed" AutomationProperties.Name="组件安装进度"/>
+        <TextBlock x:Name="EngineStatus" TextWrapping="Wrap" LineHeight="21" MaxHeight="84" TextTrimming="CharacterEllipsis"/>
+        <ProgressBar x:Name="SetupProgress" Foreground="{DynamicResource SettingsBlue}" Margin="0,7,0,0" Height="6" Visibility="Collapsed" AutomationProperties.Name="组件安装进度"/>
        </StackPanel>
       </DockPanel>
       <ScrollViewer VerticalScrollBarVisibility="Auto">
-       <StackPanel Margin="22,0,22,6">
-        <TextBlock x:Name="SetupIntro" TextWrapping="Wrap" FontSize="14" LineHeight="22" Margin="0,0,0,18" Text="两种引擎均在本机处理文字。选中引擎后，点击保存即可切换。"/>
+       <StackPanel Margin="26,0,26,6">
+        <TextBlock x:Name="ManageIntro" Visibility="Collapsed" TextWrapping="Wrap" FontSize="15" LineHeight="24" Margin="0,0,0,18" Text="在此检查、安装或修复组件。可在「翻译」中切换引擎。"/>
+        <TextBlock x:Name="SetupIntro" TextWrapping="Wrap" FontSize="15" LineHeight="24" Margin="0,0,0,18" Text="两种引擎均在本机处理文字。选中引擎后，点击保存即可切换。"/>
         <DockPanel LastChildFill="True">
          <Button x:Name="InstallBasic" Style="{StaticResource InstallButton}" Content="一键安装" MinWidth="108"/>
-         <RadioButton x:Name="ArgosChoice" GroupName="Engine" Content="基础翻译 · Argos" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+         <TextBlock x:Name="BasicHeading" Visibility="Collapsed" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="17" Text="基础翻译与截图识别"/>
+         <RadioButton x:Name="ArgosChoice" GroupName="Engine" Content="基础翻译 · Argos" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </DockPanel>
-        <TextBlock Style="{StaticResource Detail}" Text="中英双向划词和截图翻译，无需自行安装 Python。"/>
+        <TextBlock Style="{StaticResource Detail}" Text="含中英双向翻译和截图识别组件，安装后可离线使用。"/>
         <TextBlock x:Name="PackStatus" Style="{StaticResource Detail}"/>
         <Border Style="{StaticResource Rule}"/>
         <DockPanel LastChildFill="True">
          <Button x:Name="InstallModel" Style="{StaticResource SetupButton}" Content="检测中…" MinWidth="108" IsEnabled="False"/>
-         <RadioButton x:Name="OllamaChoice" GroupName="Engine" Content="本地模型 · Ollama（可选）" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+         <TextBlock x:Name="ModelHeading" Visibility="Collapsed" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="17" Text="本地模型 · Ollama"/>
+         <RadioButton x:Name="OllamaChoice" GroupName="Engine" Content="本地模型 · Ollama" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </DockPanel>
-        <TextBlock Style="{StaticResource Detail}" Text="英文纠错使用 qwen2.5:7b。模型就绪后，即使选用基础翻译也能纠错。"/>
+        <TextBlock Style="{StaticResource Detail}" Text="选用基础翻译时，也可用 qwen2.5:7b 纠正英文。"/>
         <TextBlock x:Name="ModelStatus" Style="{StaticResource Detail}" Text="正在检测本机环境…"/>
         <Border Style="{StaticResource Rule}"/>
-        <DockPanel>
+        <TextBlock x:Name="ComponentNote" Visibility="Collapsed" Style="{StaticResource Explanation}" Text="组件通过自检后启用。重试会复用已校验的下载。"/>
+        <DockPanel x:Name="TrialPanel">
          <Button x:Name="TryEngine" Content="试译" Style="{StaticResource SetupButton}" MinWidth="108"/>
          <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-          <TextBlock Text="The library will open tomorrow morning." FontSize="14"/>
+          <TextBlock Text="The library will open tomorrow morning." TextWrapping="Wrap" FontSize="14"/>
           <TextBlock x:Name="TestResult" TextWrapping="Wrap" Margin="0,4,0,0" Text="用所选引擎试译这句话。"/>
          </StackPanel>
         </DockPanel>
        </StackPanel>
       </ScrollViewer>
      </DockPanel>
-    </Border>
-   </TabItem>
-  </TabControl>
- </DockPanel>
+    </TabItem>
+    <TabItem Header="常规" x:Name="HomeTab">
+     <DockPanel>
+      <DockPanel Style="{DynamicResource PageFooter}" LastChildFill="False">
+       <Button x:Name="HomeDone" Style="{StaticResource PageAction}" Content="完成" FontSize="18" Width="118" Height="44"/>
+      </DockPanel>
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+       <StackPanel Margin="26,6,26,0">
+        <TextBlock Style="{StaticResource SectionHeading}" Text="功能状态"/>
+        <Button x:Name="TranslationRow" Style="{StaticResource SettingRow}" AutomationProperties.Name="离线翻译">
+         <DockPanel>
+          <ContentControl x:Name="TranslationState" Style="{StaticResource FeatureState}"/>
+          <TextBlock Style="{StaticResource RowIcon}" Text="&#xE8C1;"/>
+          <TextBlock Text="离线翻译" VerticalAlignment="Center"/>
+         </DockPanel>
+        </Button>
+        <Button x:Name="RecognitionRow" Style="{StaticResource SettingRow}" ToolTip="管理中英文截图识别组件" AutomationProperties.Name="截图识别">
+         <DockPanel>
+          <ContentControl x:Name="RecognitionState" Style="{StaticResource FeatureState}"/>
+          <Rectangle Width="21" Height="21" Margin="3,0,18,0" Stroke="{DynamicResource SettingsBlue}" StrokeThickness="1.7" StrokeDashArray="3,2" RadiusX="2" RadiusY="2"/>
+          <TextBlock Text="截图识别" VerticalAlignment="Center"/>
+         </DockPanel>
+        </Button>
+        <Button x:Name="ProofreadingRow" Style="{StaticResource SettingRow}" ToolTip="管理英文纠错模型" AutomationProperties.Name="英文纠错">
+         <DockPanel>
+          <ContentControl x:Name="ProofreadingState" Style="{StaticResource FeatureState}"/>
+          <TextBlock Style="{StaticResource RowIcon}" Text="&#xE73A;"/>
+          <TextBlock Text="英文纠错" VerticalAlignment="Center"/>
+         </DockPanel>
+        </Button>
+        <Border Style="{StaticResource Rule}"/>
+        <TextBlock Style="{StaticResource SectionHeading}" Text="快捷键" Margin="0,6,0,11"/>
+        <StackPanel x:Name="HomeShortcuts"/>
+       </StackPanel>
+      </ScrollViewer>
+     </DockPanel>
+    </TabItem>
+    <TabItem Header="写作辅助">
+     <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="26,0,26,24">
+       <TextBlock Style="{StaticResource SectionHeading}" Text="写作预览"/>
+       <TextBlock Style="{StaticResource Explanation}" Text="关闭设置后，在支持的编辑框中开启预览。停顿约半秒即可查看光标所在句的英文翻译或纠错建议。再次按下预览快捷键即可关闭。"/>
+       <Button x:Name="WritingKeys" Style="{StaticResource PageSecondary}" Content="修改预览快捷键" HorizontalAlignment="Left"/>
+       <Border Style="{StaticResource Rule}"/>
+       <TextBlock Style="{StaticResource SectionHeading}" Text="采纳当前句"/>
+       <TextBlock Style="{StaticResource Explanation}" Text="看到建议后，按采纳快捷键只替换当前句。修改原句后请等新建议出现。译澈不会自动替换或发送消息。"/>
+       <Button x:Name="AcceptKeys" Style="{StaticResource PageSecondary}" Content="修改采纳快捷键" HorizontalAlignment="Left"/>
+       <Border Style="{StaticResource Rule}"/>
+       <TextBlock Style="{StaticResource SectionHeading}" Text="英文纠错"/>
+       <TextBlock Style="{StaticResource Explanation}" Text="英文纠错需要本机 qwen2.5:7b 模型。中文翻译继续使用所选引擎，不需要切换。"/>
+       <Button x:Name="WritingModel" Style="{StaticResource PageSecondary}" Content="管理本地模型" HorizontalAlignment="Left"/>
+      </StackPanel>
+     </ScrollViewer>
+    </TabItem>
+    <TabItem Header="关于">
+     <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="26,0,26,24">
+       <TextBlock Style="{StaticResource SectionHeading}" Text="译澈 Glossa"/>
+       <TextBlock x:Name="BuildInfo" Style="{StaticResource Explanation}"/>
+       <TextBlock Style="{StaticResource Explanation}" Text="Windows 桌面中英翻译与写作助手。选中文字、框选截图，或在支持的编辑框里查看翻译和英文纠错建议。"/>
+       <Border Style="{StaticResource Rule}"/>
+       <TextBlock Style="{StaticResource SectionHeading}" Text="本机处理"/>
+       <TextBlock Style="{StaticResource Explanation}" Text="翻译、截图识别和英文纠错均在本机处理。下载安装组件需要联网。"/>
+      </StackPanel>
+     </ScrollViewer>
+    </TabItem>
+   </TabControl>
+  </DockPanel>
+ </Grid>
 </Border>

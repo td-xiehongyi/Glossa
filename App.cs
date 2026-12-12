@@ -51,7 +51,7 @@ partial class App : Application {
         sink=new HwndSource(new HwndSourceParameters("SelectionTranslatorMessageSink"){WindowStyle=0,Width=0,Height=0});
         sink.AddHook(Message);
         if(File.Exists(config)){try{var parts=File.ReadAllText(config).Split(',');uint m,k;if(parts.Length==2&&uint.TryParse(parts[0],out m)&&uint.TryParse(parts[1],out k)&&ValidBinding(m,k)){mods=m;vk=k;}}catch(Exception){}}
-        tray=new F.NotifyIcon {Icon=System.Drawing.Icon.ExtractAssociatedIcon(F.Application.ExecutablePath),Text="Glossa · 划词翻译",Visible=true,ContextMenuStrip=new TrayMenu(ShowSettings,()=>Shutdown())};
+        tray=new F.NotifyIcon {Icon=System.Drawing.Icon.ExtractAssociatedIcon(F.Application.ExecutablePath),Text="译澈 Glossa · 翻译与写作",Visible=true,ContextMenuStrip=new TrayMenu(ShowSettings,()=>Shutdown())};
         tray.DoubleClick+=(s,a)=>ShowSettings();
         mouseFn=Mouse;keyFn=Keyboard;
         UpdateMouse();
@@ -128,10 +128,14 @@ partial class App : Application {
     Window settingsWindow;
     void ShowSettings(){ ShowSettingsPage(false); }
     void ShowSettingsPage(bool showEngine){
-        if(settingsWindow!=null){settingsWindow.Activate();return;}
+        if(settingsWindow!=null){
+            if(settingsWindow.WindowState==WindowState.Minimized)settingsWindow.WindowState=WindowState.Normal;
+            if(showEngine)((TabControl)((Border)settingsWindow.Content).FindName("Pages")).SelectedIndex=EnginePage;
+            settingsWindow.Activate();return;
+        }
         Dismiss();
-        var w=new Window{Title="Glossa 设置",Width=Math.Min(654,SystemParameters.WorkArea.Width),Height=Math.Min(600,SystemParameters.WorkArea.Height),
-            MaxHeight=SystemParameters.WorkArea.Height,WindowStyle=WindowStyle.None,AllowsTransparency=true,Background=Brushes.Transparent,
+        var w=new Window{Title="Glossa 设置",Width=Math.Min(720,SystemParameters.WorkArea.Width),Height=Math.Min(760,SystemParameters.WorkArea.Height),
+            MaxWidth=SystemParameters.WorkArea.Width,MaxHeight=SystemParameters.WorkArea.Height,WindowStyle=WindowStyle.None,AllowsTransparency=true,Background=Brushes.Transparent,
             Topmost=true,WindowStartupLocation=WindowStartupLocation.CenterScreen,ResizeMode=ResizeMode.NoResize};
         Border shell,panel;
         using(var stream=typeof(App).Assembly.GetManifestResourceStream("Settings.xaml"))
@@ -139,8 +143,6 @@ partial class App : Application {
         using(var stream=typeof(App).Assembly.GetManifestResourceStream("Hotkeys.xaml"))
             panel=(Border)System.Windows.Markup.XamlReader.Load(stream);
         w.Content=shell;
-        ((DockPanel)shell.FindName("TitleBar")).MouseLeftButtonDown+=(s,e)=>w.DragMove();
-        ((Button)shell.FindName("CloseButton")).Click+=(s,e)=>w.Close();
         var pages=(TabControl)shell.FindName("Pages");
         ((TabItem)pages.Items[0]).Content=panel;
         ((TabItem)pages.Items[1]).Content=appearance.CreatePage(w,AppearancePath,chosen=>{
@@ -157,6 +159,9 @@ partial class App : Application {
         var bindingChoice=(ComboBox)panel.FindName("BindingChoice");
         int action=0;
         var buttons=new System.Collections.Generic.List<System.Windows.Controls.Primitives.ToggleButton>();
+        var capFill=SystemParameters.HighContrast?SystemColors.ControlBrush:new SolidColorBrush(Color.FromRgb(247,251,255));
+        var capBorder=SystemParameters.HighContrast?SystemColors.ActiveBorderBrush:new SolidColorBrush(Color.FromRgb(162,186,214));
+        var capInk=SystemParameters.HighContrast?SystemColors.ControlTextBrush:new SolidColorBrush(Color.FromRgb(20,45,73));
         Action<uint> refresh=held=>{
             caps.Children.Clear();
             foreach(var b in buttons){
@@ -167,9 +172,9 @@ partial class App : Application {
             foreach(var name in new[]{(m&2)!=0?"Ctrl":null,(m&1)!=0?"Alt":null,(m&4)!=0?"Shift":null,KeyName(k)}){
                 if(name==null)continue;
                 if(caps.Children.Count!=0)caps.Children.Add(new TextBlock{Text="+",Margin=new Thickness(5,0,5,0),VerticalAlignment=VerticalAlignment.Center});
-                caps.Children.Add(new Border{Background=SystemColors.ControlBrush,BorderBrush=SystemColors.ActiveBorderBrush,
+                caps.Children.Add(new Border{Background=capFill,BorderBrush=capBorder,
                     BorderThickness=new Thickness(1,1,1,2),CornerRadius=new CornerRadius(5),Padding=new Thickness(10,4,10,4),
-                    Child=new TextBlock{Text=name,FontWeight=FontWeights.SemiBold,Foreground=SystemColors.ControlTextBrush}});
+                    Child=new TextBlock{Text=name,FontWeight=FontWeights.SemiBold,Foreground=capInk}});
             }
             save.IsEnabled=ValidBinding(m,k) && (action==0 || !IsSide(k));
             status.Text=save.IsEnabled?"":"请选择 Ctrl、Alt 或 Shift 搭配键盘主键。";
@@ -235,7 +240,12 @@ partial class App : Application {
             }catch(IOException){MessageBox.Show(w,"快捷键已生效，但无法保存。");}
              catch(UnauthorizedAccessException){MessageBox.Show(w,"快捷键已生效，但无法保存。");}
         };
+        InitializeSettingsHome(w,shell,showEngine);
         settingsWindow=w;setting=true;
+        w.StateChanged+=(s,e)=>{
+            setting=w.WindowState!=WindowState.Minimized;
+            if(setting)Dismiss();
+        };
         recordCurrentHotkey=(flags,key)=>{if(w.IsActive && panel.IsVisible)record(flags,key);};
         try{w.ShowDialog();}finally{settingsWindow=null;recordCurrentHotkey=null;setting=false;}
     }
@@ -292,7 +302,7 @@ partial class App : Application {
                 var hit=GetAncestor(WindowFromPoint(point),2);
                 bool onCard=card!=null && card.IsVisible && hit==new WindowInteropHelper(card).Handle;
                 if(!onCard && (hit!=writing.Editor.Window || !writing.Bounds.Contains(point.X,point.Y))) Dismiss();
-            } else if(card!=null && card.IsVisible){
+            } else if(!pinned && card!=null && card.IsVisible){
                 int x=Marshal.ReadInt32(d),y=Marshal.ReadInt32(d,4);
                 var hwnd=new WindowInteropHelper(card).Handle;
                 if(isScreenshot){
@@ -308,7 +318,7 @@ partial class App : Application {
     }
     void UpdateMouse(){if(IsSide(vk) || copying || writing!=null || card!=null&&card.IsVisible){if(mouseHook==IntPtr.Zero)mouseHook=SetWindowsHookEx(14,mouseFn,GetModuleHandle(null),0);}else if(mouseHook!=IntPtr.Zero){UnhookWindowsHookEx(mouseHook);mouseHook=IntPtr.Zero;}}
     void Cancel(){if(current!=null){current.Cancel();current.Dispose();current=null;}}
-    void Dismiss(){EndWriting();Cancel();ClearScreenshot();source=answer=null;SetSpinner(false);if(card!=null){card.Hide();body.Text="";}UnregisterHotKey(sink.Handle,2);UpdateMouse();}
+    void Dismiss(){EndWriting();Cancel();ClearScreenshot();source=answer=null;SetSpinner(false);if(card!=null){ResetPopup();card.Hide();body.Text="";}UnregisterHotKey(sink.Handle,2);UpdateMouse();}
     async void BeginSelection(){
         var original=Selection.GetForegroundWindow();Dismiss();
         var cursor=F.Cursor.Position;anchor=new Point(cursor.X,cursor.Y+12);
@@ -341,7 +351,7 @@ partial class App : Application {
     }
     async void RunTranslation(){
         if(source==null)return;Cancel();current=new CancellationTokenSource();var token=current.Token;
-        answer=null;Display("翻译中…");
+        answer=null;Display("翻译中…");SetSpinner(true);
         try{
             var translated=useArgos ? await argos.Translate(source,target,token) : await translator.Translate(source,target,s=>{if(!token.IsCancellationRequested)Display(s);},token);
             if(token.IsCancellationRequested)return;answer=translated;Display(answer);
@@ -366,15 +376,10 @@ partial class App : Application {
             surface.BorderBrush=tip.Stroke=SystemColors.WindowTextBrush;
             tip.Fill=SystemColors.WindowBrush;
             body.Foreground=SystemColors.WindowTextBrush;
-            layout.Resources.Clear();
+            ((Border)layout.FindName("HeaderBand")).Background=SystemColors.WindowBrush;
         }
-        language=Action("",()=>{target=target=="中文"?"英文":"中文";RunTranslation();});
-        retry=Action("重试",RunTranslation);copy=Action("复制",Copy);
-        configure=Action("引擎设置",()=>ShowSettingsPage(true));
-        configure.Visibility=Visibility.Collapsed;
-        row.Children.Add(language);row.Children.Add(copy);
+        BindPopup(layout,row);
         BindScreenshotCard(layout,row);
-        row.Children.Add(retry);row.Children.Add(configure);
         BindWritingCard(layout,row);
         card.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){e.Handled=true;Dismiss();}};
         card.SizeChanged+=(s,e)=>Place();
@@ -386,16 +391,14 @@ partial class App : Application {
         }
     }
     int copyAttempt;
-    void Copy(){ CopyText(answer,copy); }
     string CopyLabel(Button button){
-        return button==copySource?"复制原文":isScreenshot?"复制译文":"复制";
+        return button==writingCopy?"复制建议":button==copySource?"复制原文":button==shotCopy?"复制译文":"复制";
     }
     async void CopyText(string text, Button button){
         if(string.IsNullOrEmpty(text))return;
         var request=current;
         var attempt=++copyAttempt;
-        var other=button==copy?copySource:copy;
-        other.Content=CopyLabel(other);
+        if(button!=writingCopy){var other=button==copy?copySource:copy;other.Content=CopyLabel(other);}
         uint sequence=Selection.GetClipboardSequenceNumber();
         var result=Selection.TryCopyText(sink.Handle,text,sequence);
         // Yield to the UI while another app holds the clipboard. Only the most
@@ -418,9 +421,7 @@ partial class App : Application {
     }
     void Display(string message){
         if(card==null)BuildCard();SetSpinner(false);body.Text=message;scroll.ScrollToTop();
-        language.Content=target=="英文"?"译成中文":"译成英文";language.Visibility=source==null?Visibility.Collapsed:Visibility.Visible;
-        retry.Visibility=configure.Visibility=Visibility.Collapsed;copy.Visibility=answer==null?Visibility.Collapsed:Visibility.Visible;copy.Content="复制";
-        RefreshScreenshotCard();
+        PresentTranslation();
         if(!card.IsVisible){card.Show();RegisterHotKey(sink.Handle,2,0x4000,27);UpdateMouse();}card.UpdateLayout();Place();
     }
     void Place(){if(card==null || !card.IsVisible)return;var src=PresentationSource.FromVisual(card);if(src==null || src.CompositionTarget==null)return;

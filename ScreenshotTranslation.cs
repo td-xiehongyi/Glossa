@@ -19,22 +19,28 @@ partial class App {
     void BindScreenshotCard(DockPanel layout, WrapPanel row) {
         sourcePanel = (Expander)layout.FindName("OcrSource");
         sourceText = (TextBlock)layout.FindName("OcrBody");
-        copySource = Action("复制原文", () => CopyText(source, copySource));
+        ocrSection = (DockPanel)layout.FindName("OcrSection");
+        copySource = (Button)layout.FindName("CopySource");
+        copySource.Click += (s,e) => CopyText(source, copySource);
         reselect = Action("重新框选", BeginScreenshot);
-        copySource.Visibility = reselect.Visibility = Visibility.Collapsed;
-        row.Children.Add(copySource);
+        reselect.Visibility = Visibility.Collapsed;
         row.Children.Add(reselect);
+        more = (Button)layout.FindName("More");
+        more.Click += (s,e) => {
+            bool open = retry.Visibility != Visibility.Visible;
+            retry.Visibility = reselect.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            more.ToolTip = open ? "收起操作" : "更多操作";
+        };
     }
     void RefreshScreenshotCard() {
         bool haveText = isScreenshot && !String.IsNullOrEmpty(source);
-        card.Width = isScreenshot ? 374 : 350;
-        copySource.Visibility = sourcePanel.Visibility = haveText ? Visibility.Visible : Visibility.Collapsed;
+        card.Width = Math.Min(isScreenshot ? 404 : 350, SystemParameters.WorkArea.Width);
+        ocrSection.Visibility = copySource.Visibility = sourcePanel.Visibility = haveText ? Visibility.Visible : Visibility.Collapsed;
         sourceText.Text = haveText ? source : "";
         copySource.Content = CopyLabel(copySource);
-        copy.Content = CopyLabel(copy);
         retry.Content = isScreenshot && answer != null ? "重新翻译" : "重试";
-        if (isScreenshot && answer != null) retry.Visibility = Visibility.Visible;
-        reselect.Visibility = Visibility.Collapsed;
+        more.ToolTip = "更多操作";
+        retry.Visibility = reselect.Visibility = Visibility.Collapsed;
     }
     void ClearScreenshot() {
         if (!isScreenshot) return;
