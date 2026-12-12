@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="译澈 Glossa" Language="2052" Codepage="936" Version="$(var.ProductVersion)"
+           Manufacturer="td-xiehongyi" UpgradeCode="F02A1561-E284-4A22-BB52-5678384FF2D8">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" SummaryCodepage="936"/>
+    <MajorUpgrade DowngradeErrorMessage="已安装更新版本的译澈。"/>
+    <MediaTemplate EmbedCab="yes"/>
+    <Icon Id="AppIcon.ico" SourceFile="$(var.SourceDir)\app-icon.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramMenuFolder"/>
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="ProgramsDir" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="Glossa">
+            <Component Id="App" Guid="1B5C696F-21C1-4702-B644-FF26638A374B">
+              <File Id="GlossaExe" Source="$(var.Binary)" Name="Glossa.exe"/>
+              <Shortcut Id="StartShortcut" Directory="ProgramMenuFolder" Name="译澈 Glossa"
+                        WorkingDirectory="INSTALLDIR" Target="[#GlossaExe]" Icon="AppIcon.ico"/>
+              <RemoveFolder Id="RemoveAppDir" On="uninstall"/>
+              <RegistryValue Root="HKCU" Key="Software\td-xiehongyi\Glossa\Installer"
+                             Name="Installed" Type="integer" Value="1" KeyPath="yes"/>
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+    </Directory>
+    <Feature Id="Main" Title="Glossa" Level="1"><ComponentRef Id="App"/></Feature>
+  </Product>
+</Wix>

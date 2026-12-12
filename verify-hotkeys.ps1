@@ -1,4 +1,4 @@
-param([string]$Exe='Glossa.exe',[string]$Preview)
+﻿param([string]$Exe='Glossa.exe',[string]$Preview)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationFramework,WindowsBase
 $asm=[Reflection.Assembly]::LoadFile((Resolve-Path $Exe).Path)
@@ -63,8 +63,9 @@ try{
  $timer.Interval=[TimeSpan]::FromMilliseconds(150)
  $timer.Add_Tick({
   $timer.Stop()
-  $w=$app.Windows | Where-Object Title -eq 'Glossa 设置'
+  $w=$t.GetField('settingsWindow',$f).GetValue($app)
   try{
+   if($w.Title -ne 'Glossa 设置'){throw 'Settings window title mismatch'}
    $pages=$w.Content.FindName('Pages')
    $panel=$pages.Items[0].Content
    $rows=$panel.FindName('KeyboardRows')

@@ -2,7 +2,50 @@
 
 译澈是 Windows 上的中英划词翻译工具。阅读网页或可选中文字的 PDF 时，选中一个词或一段话，按鼠标后退侧键，译文就显示在选区旁。按 `Esc` 收起卡片，继续阅读。
 
-**v1.1.0 提供两种本地翻译方式。** 想用普通 Windows x64 电脑离线翻译，可以安装 Argos 中英语言包，让 CPU 直接生成译文。已经在用 Ollama 的用户可以继续选择本机的 `qwen2.5:7b`。两种方式都在本机处理选中文字。
+## 当前开发版 · 首次使用
+
+开发版支持 Windows x64，提供小型 MSI、便携 ZIP 和单文件程序。下方 GitHub v1.1.0 下载仍是旧版，暂未包含一键安装。
+
+1. 打开「译澈 Glossa」或解压后双击 `译澈.exe`。首次启动会打开「翻译引擎」。选「暂时跳过」后，可双击托盘图标回到设置。
+2. 点击「一键安装」。完整下载约 206 MB，请预留 650 MB。译澈会准备独立运行环境、Argos 中英双向语言包和中英文文字识别组件。无需自己安装 Python、Ollama 或运行命令。
+3. 双向试译和文字识别自检通过后，新用户会自动启用基础翻译。点击「试译」查看示例，或点「开始使用」。安装完成后可断网划词翻译。当前只安装和检查文字识别组件，尚未接入截图框选入口。
+4. 选中文字，按鼠标后退侧键查看翻译，按 `Esc` 收起。没有侧键时，可在「翻译快捷键」设置 `Ctrl + Shift + F8` 等组合。
+
+![开发版首次启动时的翻译引擎设置，示例电脑已安装 Ollama 模型](docs/first-run.png)
+
+**已有用户**会保留原引擎选择。不需要重新配置快捷键。旧版 Argos 仍可使用，点「补齐组件」时会校验并复用原有语言包。已安装后点「检查组件」可离线自检，失败后再点「修复组件」。
+
+**安装未完成**时可取消或重试。重试会复用已经完整下载且校验通过的文件。新组件通过自检后才启用。翻译失败时，也可以从卡片点「引擎设置」。
+
+### 可选的本地模型
+
+打开「翻译引擎」会检测本机 `127.0.0.1:11434`。服务未运行时可点「启动并检查」。已有 `qwen2.5:7b` 时可直接选中并试译，点击「保存」切换。缺少模型时，应用会显示预计下载量和所需空间，确认后才下载，可跳过或重试。
+
+| 检测结果 | 预计下载 | 建议预留空间 |
+| --- | ---: | ---: |
+| 有 Ollama，缺少模型 | 4.68 GB | 6 GB |
+| 同时缺少运行环境和模型 | 6.45 GB | 13 GB |
+
+基础组件与独立运行环境位于 `%LOCALAPPDATA%\Glossa`。旧版 `argos` 子目录仍保留。模型文件由 Ollama 管理，支持 `OLLAMA_MODELS`。应用使用[嵌入式 Python](https://docs.python.org/3/using/windows.html#the-embeddable-package)、[Tesseract](https://www.nuget.org/packages/Tesseract/5.2.0)、[识别语言数据](https://github.com/tesseract-ocr/tessdata_fast)和可选的 [Ollama 独立运行环境](https://docs.ollama.com/windows#standalone-cli)。下载源、精确字节数和 SHA-256 见 [components.json](components.json)。
+
+<details>
+<summary>开发版构建和测试</summary>
+
+Windows x64 上使用桌面 .NET Framework 编译。下面的命令供开发者使用。
+
+```powershell
+.\build.ps1 -OutputPath .\Glossa.exe
+powershell.exe -NoProfile -Sta -File .\tests\Verify-Setup.ps1 -Exe .\Glossa.exe
+powershell.exe -NoProfile -Sta -File .\tests\Verify-Setup.ps1 -Exe .\Glossa.exe -Scenario Model
+```
+
+第一组测试验证首次引导、跳过、损坏文件和下载失败。第二组通过内存中的模拟服务验证模型下载确认、跳过、中断与重试。要复测完整离线安装，给 `Verify-Setup.ps1` 传入 `-Packages` 目录，放入清单中除 Ollama 外的 10 个文件，文件名使用小写 SHA-256，不加扩展名。用 `-Scenario FirstRun`、`ExistingOllama` 和 `Recovery` 分别验证首次自动启用、原配置保留和安装恢复。
+
+制作本地测试包可运行 `.\package-preview.ps1 -WixBin <WiX 3.14 工具目录>`。输出在 `release\onboarding-preview`。MSI 使用 1.1.1 作为升级测试版本号，沿用 v1.1.0 的按用户安装目录与升级标识。
+
+</details>
+
+## 正式版 v1.1.0 下载
 
 [下载安装版（MSI）](https://github.com/td-xiehongyi/Glossa/releases/download/v1.1.0/Glossa-1.1.0-Windows.msi) · [下载便携版（ZIP）](https://github.com/td-xiehongyi/Glossa/releases/download/v1.1.0/Glossa-v1.1.0-Windows.zip) · [v1.1.0 发布说明](https://github.com/td-xiehongyi/Glossa/releases/tag/v1.1.0)
 
@@ -10,7 +53,7 @@
 
 <img src="docs/translation.png" alt="apple 的翻译卡片，显示“苹果”，下方有“译成英文”和“复制”按钮" width="350">
 
-## 安装与首次翻译
+## v1.1.0 旧版安装步骤
 
 1. **安装译澈。** 使用 MSI 的用户，从开始菜单打开「译澈 Glossa」。使用便携版的用户，先完整解压 ZIP，再双击 `译澈.exe`。
 2. **准备一个引擎。** 按下面的 Argos 或 Ollama 步骤完成其中一种。
@@ -43,7 +86,7 @@ ollama pull qwen2.5:7b
 
 已有该模型可以直接在设置中选择「Ollama 本地模型」。译澈请求本机 `127.0.0.1:11434` 上的服务。模型准备完成后支持离线翻译。
 
-## QQ 打字时参考英文
+## 开发版 · QQ 打字时参考英文
 
 在 Windows QQ 的聊天输入框按 `Ctrl + Shift + K` 开启预览。汉字上屏并停顿约半秒后，译澈使用当前本地引擎翻译光标所在的句子，结果显示在输入框上方。再按一次可关闭，离开输入框或切换会话也会关闭。
 
@@ -67,8 +110,8 @@ ollama pull qwen2.5:7b
 
 | 现象 | 可以先试什么 |
 | --- | --- |
-| Argos 显示「未安装」 | 在 PowerShell 中确认 `python --version` 可运行，再运行 `setup-argos.ps1`，检查是否完成两个方向的下载。安装完成后关闭并重新打开设置。 |
-| 提示本地 Ollama 翻译失败 | 运行 `ollama list`，确认已有 `qwen2.5:7b`。只安装了语言包时，请在设置中选择 Argos 并保存。 |
+| Argos 未就绪 | 开发版打开「翻译引擎」并点「一键安装」「补齐组件」或「检查组件」。v1.1.0 请参照旧版安装步骤。 |
+| 提示本地 Ollama 翻译失败 | 在开发版「翻译引擎」中重新检测或启动服务，确认已有 `qwen2.5:7b`。只安装了语言包时，请在设置中选择 Argos 并保存。 |
 | 提示「未获取到选中文字」 | 确认选区是可复制的正文。在 WPS PDF 中可以先双击选中一个单词，再按翻译键。 |
 | 快捷键没有反应 | 确认译澈正在通知区域运行。如果组合键已被占用，可在设置中换一组并保存。 |
 

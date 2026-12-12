@@ -22,12 +22,13 @@ partial class App : Application {
     [DllImport("user32")] static extern bool GetWindowRect(IntPtr hwnd,out WinRect rect);
     [StructLayout(LayoutKind.Sequential)] struct WinRect { public int left,top,right,bottom; }
     readonly LocalTranslator translator=new LocalTranslator();
+    ComponentSetup components = ComponentSetup.Default;
     ArgosTranslator argos = new ArgosTranslator();
     bool useArgos;
     string EnginePath { get { return Path.Combine(Path.GetDirectoryName(config), "engine.txt"); } }
     readonly SemaphoreSlim capture=new SemaphoreSlim(1,1);
     HwndSource sink; F.NotifyIcon tray; Window card;
-    TextBlock body; ScrollViewer scroll; Button copy,retry,language;
+    TextBlock body; ScrollViewer scroll; Button copy,retry,language,configure;
     System.Windows.Shapes.Path tip;
     double selectionTop;
     string source,target,answer; CancellationTokenSource current;
@@ -42,10 +43,10 @@ partial class App : Application {
     protected override void OnStartup(StartupEventArgs e){
         base.OnStartup(e);ShutdownMode=ShutdownMode.OnExplicitShutdown;
         appearance=GlassAppearance.Load(AppearancePath);
-        try { useArgos = File.Exists(EnginePath) && File.ReadAllText(EnginePath).Trim() == "argos"; }
+        try { useArgos = File.Exists(EnginePath) ? File.ReadAllText(EnginePath).Trim() == "argos" : components.BasicReady; }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
-        if (Array.IndexOf(e.Args, "--engine-settings") >= 0)
+        if (Array.IndexOf(e.Args, "--engine-settings") >= 0 || NeedsWelcome)
             Dispatcher.BeginInvoke(new Action(() => ShowSettingsPage(true)));
         sink=new HwndSource(new HwndSourceParameters("SelectionTranslatorMessageSink"){WindowStyle=0,Width=0,Height=0});
         sink.AddHook(Message);
@@ -107,7 +108,7 @@ partial class App : Application {
             appearance=chosen;
             if(card!=null){card.Close();card=null;}
         });
-        BindEnginePage(shell);
+        new EnginePanel(this, w, shell, showEngine && NeedsWelcome);
         if (showEngine) pages.SelectedItem = shell.FindName("EngineTab");
         var rows=(StackPanel)panel.FindName("KeyboardRows");
         var caps=(WrapPanel)panel.FindName("SelectionCaps");
@@ -198,42 +199,6 @@ partial class App : Application {
         settingsWindow=w;setting=true;
         recordCurrentHotkey=(flags,key)=>{if(w.IsActive && panel.IsVisible)record(flags,key);};
         try{w.ShowDialog();}finally{settingsWindow=null;recordCurrentHotkey=null;setting=false;}
-    }
-    void BindEnginePage(Border shell) {
-        var argosChoice = (RadioButton)shell.FindName("ArgosChoice");
-        var ollamaChoice = (RadioButton)shell.FindName("OllamaChoice");
-        var packStatus = (TextBlock)shell.FindName("PackStatus");
-        var status = (TextBlock)shell.FindName("EngineStatus");
-        var save = (Button)shell.FindName("SaveEngine");
-        bool runtime = ArgosTranslator.RuntimeInstalled;
-        bool forward = ArgosTranslator.Installed("en_zh");
-        bool reverse = ArgosTranslator.Installed("zh_en");
-        packStatus.Text = "英译中" + (forward ? "已安装" : "未安装") + "  ·  中译英" + (reverse ? "已安装" : "未安装");
-        if (!runtime || !forward || !reverse)
-            packStatus.Text += "\n请运行项目中的 setup-argos.ps1 安装运行环境与语言包。";
-        argosChoice.IsChecked = useArgos;
-        ollamaChoice.IsChecked = !useArgos;
-        save.Click += (s, e) => {
-            bool chosen = argosChoice.IsChecked == true;
-            if (chosen && (!runtime || (!forward && !reverse))) {
-                status.Text = "请先安装 Argos 运行环境与语言包。";
-                return;
-            }
-            try {
-                Directory.CreateDirectory(Path.GetDirectoryName(EnginePath));
-                var temp = EnginePath + ".tmp";
-                File.WriteAllText(temp, chosen ? "argos" : "ollama");
-                if (File.Exists(EnginePath)) File.Replace(temp, EnginePath, null);
-                else File.Move(temp, EnginePath);
-                if (useArgos && !chosen) {
-                    argos.Dispose();
-                    argos = new ArgosTranslator();
-                }
-                useArgos = chosen;
-                status.Text = chosen ? "已保存，使用 Argos 离线语言包。" : "已保存，使用 Ollama 本地模型。";
-            } catch (IOException ex) { status.Text = "保存失败：" + ex.Message; }
-              catch (UnauthorizedAccessException ex) { status.Text = "保存失败：" + ex.Message; }
-        };
     }
     Action<uint,uint> recordCurrentHotkey;
     bool setting;
@@ -329,7 +294,7 @@ partial class App : Application {
         try{
             var translated=useArgos ? await argos.Translate(source,target,token) : await translator.Translate(source,target,s=>{if(!token.IsCancellationRequested)Display(s);},token);
             if(token.IsCancellationRequested)return;answer=translated;Display(answer);
-        }catch(Exception ex){if(!token.IsCancellationRequested){Display("翻译失败。"+ex.Message);retry.Visibility=Visibility.Visible;}}
+        }catch(Exception ex){if(!token.IsCancellationRequested){Display("翻译失败。"+ex.Message);retry.Visibility=Visibility.Visible;configure.Visibility=Visibility.Visible;}}
     }
     Button Action(string label,Action click){var b=new Button{Content=label};b.Click+=(s,e)=>click();return b;}
     void BuildCard(){
@@ -354,7 +319,9 @@ partial class App : Application {
         }
         language=Action("",()=>{target=target=="中文"?"英文":"中文";RunTranslation();});
         retry=Action("重试",RunTranslation);copy=Action("复制",Copy);
-        row.Children.Add(language);row.Children.Add(copy);row.Children.Add(retry);
+        configure=Action("引擎设置",()=>ShowSettingsPage(true));
+        configure.Visibility=Visibility.Collapsed;
+        row.Children.Add(language);row.Children.Add(copy);row.Children.Add(retry);row.Children.Add(configure);
         card.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){e.Handled=true;Dismiss();}};
         card.SizeChanged+=(s,e)=>Place();
         if(!SystemParameters.HighContrast){
@@ -369,7 +336,7 @@ partial class App : Application {
     void Display(string message){
         if(card==null)BuildCard();SetSpinner(false);body.Text=message;scroll.ScrollToTop();
         language.Content=target=="英文"?"译成中文":"译成英文";language.Visibility=source==null?Visibility.Collapsed:Visibility.Visible;
-        retry.Visibility=Visibility.Collapsed;copy.Visibility=answer==null?Visibility.Collapsed:Visibility.Visible;copy.Content="复制";
+        retry.Visibility=configure.Visibility=Visibility.Collapsed;copy.Visibility=answer==null?Visibility.Collapsed:Visibility.Visible;copy.Content="复制";
         if(!card.IsVisible){card.Show();RegisterHotKey(sink.Handle,2,0x4000,27);UpdateMouse();}card.UpdateLayout();Place();
     }
     void Place(){if(card==null || !card.IsVisible)return;var src=PresentationSource.FromVisual(card);if(src==null || src.CompositionTarget==null)return;

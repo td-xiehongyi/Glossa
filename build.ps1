@@ -42,7 +42,7 @@ try {
         }
     }
     [GlossaImport]::Create($tempDll)
-    & "$fx\csc.exe" /nologo /utf8output /codepage:65001 /target:winexe /win32icon:app-icon.ico "/out:$OutputPath" "/link:$tempDll" /resource:Popup.xaml,Popup.xaml /resource:Preview.xaml,Preview.xaml /resource:Settings.xaml,Settings.xaml /resource:Hotkeys.xaml,Hotkeys.xaml /resource:argos_worker.py,argos_worker.py /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xaml.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll @refs App.cs TrayMenu.cs GlassAppearance.cs PopupGlass.cs Selection.cs LocalTranslator.cs ArgosTranslator.cs DraftEditor.cs QqEditor.cs WritingPreview.cs
+    & "$fx\csc.exe" /nologo /utf8output /codepage:65001 /target:winexe /win32icon:app-icon.ico "/out:$OutputPath" "/link:$tempDll" /resource:Popup.xaml,Popup.xaml /resource:Preview.xaml,Preview.xaml /resource:Settings.xaml,Settings.xaml /resource:Hotkeys.xaml,Hotkeys.xaml /resource:argos_worker.py,argos_worker.py /resource:components.json,components.json /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xaml.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll @refs App.cs TrayMenu.cs GlassAppearance.cs PopupGlass.cs Selection.cs LocalTranslator.cs ArgosTranslator.cs DraftEditor.cs QqEditor.cs WritingPreview.cs ComponentSetup.cs SetupPage.cs
     if ($LASTEXITCODE) {throw '编译失败'}
 } finally {
     Pop-Location

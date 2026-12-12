@@ -217,7 +217,7 @@ partial class App {
         if(card==null) BuildCard();
         SetSpinner(spin);
         if(body.Text!=message) {body.Text=message; scroll.ScrollToTop();}
-        language.Visibility=copy.Visibility=retry.Visibility=Visibility.Collapsed;
+        language.Visibility=copy.Visibility=retry.Visibility=configure.Visibility=Visibility.Collapsed;
         if(!card.IsVisible) {
             var handle=new WindowInteropHelper(card).EnsureHandle();
             SetWindowLong(handle,-20,GetWindowLong(handle,-20)|0x08000000);

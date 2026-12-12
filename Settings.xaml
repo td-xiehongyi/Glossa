@@ -44,19 +44,82 @@
    <TabItem Header="翻译快捷键"/><TabItem Header="玻璃外观"/>
    <TabItem Header="翻译引擎" x:Name="EngineTab">
     <Border CornerRadius="0,0,10,10" Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
-     <DockPanel>
+     <DockPanel x:Name="EngineFrame" TextElement.FontWeight="Normal" TextElement.FontSize="13"
+                TextElement.FontFamily="Microsoft YaHei UI, Segoe UI">
+      <DockPanel.Resources>
+       <Style x:Key="SetupButton" TargetType="Button" BasedOn="{StaticResource PageAction}">
+        <Setter Property="Background" Value="#F2F7FB"/><Setter Property="Foreground" Value="#225475"/>
+        <Setter Property="BorderBrush" Value="#B2CDDF"/><Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+         <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" CornerRadius="6">
+          <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+         </Border>
+         <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Opacity" Value=".83"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Opacity" Value=".68"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value=".55"/></Trigger>
+         </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+        <Style.Triggers><DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True">
+         <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"/>
+         <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}"/>
+         <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}"/>
+        </DataTrigger></Style.Triggers>
+       </Style>
+       <Style x:Key="InstallButton" TargetType="Button" BasedOn="{StaticResource SetupButton}">
+        <Setter Property="Background" Value="#205D83"/><Setter Property="Foreground" Value="White"/>
+        <Setter Property="BorderBrush" Value="#205D83"/><Setter Property="FontWeight" Value="SemiBold"/>
+       </Style>
+       <Style x:Key="Rule" TargetType="Border">
+        <Setter Property="Height" Value="1"/><Setter Property="Margin" Value="0,20,0,16"/>
+        <Setter Property="Background" Value="#DDE8EF"/>
+        <Style.Triggers><DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True">
+         <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+        </DataTrigger></Style.Triggers>
+       </Style>
+       <Style x:Key="Detail" TargetType="TextBlock">
+        <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="13"/>
+        <Setter Property="LineHeight" Value="21"/><Setter Property="Margin" Value="23,5,0,0"/>
+        <Setter Property="Foreground" Value="#425D70"/>
+        <Style.Triggers><DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True">
+         <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+        </DataTrigger></Style.Triggers>
+       </Style>
+      </DockPanel.Resources>
       <DockPanel Style="{DynamicResource PageFooter}">
-       <Button x:Name="SaveEngine" Content="保存" Style="{DynamicResource PageAction}"/>
-       <TextBlock x:Name="EngineStatus" TextWrapping="Wrap" VerticalAlignment="Center"/>
+       <Button x:Name="SaveEngine" Content="保存" Style="{StaticResource SetupButton}"/>
+       <Button x:Name="SkipSetup" Content="暂时跳过" Style="{StaticResource SetupButton}" Margin="0,0,8,0" Visibility="Collapsed"/>
+       <Button x:Name="CancelSetup" Content="取消" Style="{StaticResource SetupButton}" Visibility="Collapsed"/>
+       <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+        <TextBlock x:Name="EngineStatus" TextWrapping="Wrap" LineHeight="19" MaxHeight="76" TextTrimming="CharacterEllipsis"/>
+        <ProgressBar x:Name="SetupProgress" Foreground="#22749C" Margin="0,7,0,0" Height="6" Visibility="Collapsed" AutomationProperties.Name="组件安装进度"/>
+       </StackPanel>
       </DockPanel>
       <ScrollViewer VerticalScrollBarVisibility="Auto">
-       <StackPanel Margin="22,8,22,12">
-        <RadioButton x:Name="ArgosChoice" GroupName="Engine" Content="Argos 离线语言包" FontSize="16" FontWeight="SemiBold"/>
-        <TextBlock Margin="22,5,0,0" Text="使用本机 CPU 翻译所选文字。" TextWrapping="Wrap"/>
-        <TextBlock x:Name="PackStatus" Margin="22,6,0,14" TextWrapping="Wrap"/>
-        <Separator Margin="0,2,0,16"/>
-        <RadioButton x:Name="OllamaChoice" GroupName="Engine" Content="Ollama 本地模型" FontSize="16" FontWeight="SemiBold"/>
-        <TextBlock Margin="22,5,0,0" Text="使用本机 Ollama 中的 qwen2.5:7b。" TextWrapping="Wrap"/>
+       <StackPanel Margin="22,0,22,6">
+        <TextBlock x:Name="SetupIntro" TextWrapping="Wrap" FontSize="14" LineHeight="22" Margin="0,0,0,18" Text="两种引擎均在本机处理文字。选中引擎后，点击保存即可切换。"/>
+        <DockPanel LastChildFill="True">
+         <Button x:Name="InstallBasic" Style="{StaticResource InstallButton}" Content="一键安装" MinWidth="108"/>
+         <RadioButton x:Name="ArgosChoice" GroupName="Engine" Content="基础翻译 · Argos" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        </DockPanel>
+        <TextBlock Style="{StaticResource Detail}" Text="中英双向离线翻译和文字识别组件，无需自行安装 Python。"/>
+        <TextBlock x:Name="PackStatus" Style="{StaticResource Detail}"/>
+        <Border Style="{StaticResource Rule}"/>
+        <DockPanel LastChildFill="True">
+         <Button x:Name="InstallModel" Style="{StaticResource SetupButton}" Content="检测中…" MinWidth="108" IsEnabled="False"/>
+         <RadioButton x:Name="OllamaChoice" GroupName="Engine" Content="本地模型 · Ollama（可选）" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        </DockPanel>
+        <TextBlock Style="{StaticResource Detail}" Text="使用 qwen2.5:7b 翻译。基础翻译不需要下载大模型。"/>
+        <TextBlock x:Name="ModelStatus" Style="{StaticResource Detail}" Text="正在检测本机环境…"/>
+        <Border Style="{StaticResource Rule}"/>
+        <DockPanel>
+         <Button x:Name="TryEngine" Content="试译" Style="{StaticResource SetupButton}" MinWidth="108"/>
+         <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+          <TextBlock Text="The library will open tomorrow morning." FontSize="14"/>
+          <TextBlock x:Name="TestResult" TextWrapping="Wrap" Margin="0,4,0,0" Text="用所选引擎试译这句话。"/>
+         </StackPanel>
+        </DockPanel>
        </StackPanel>
       </ScrollViewer>
      </DockPanel>

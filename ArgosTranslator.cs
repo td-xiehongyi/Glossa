@@ -8,18 +8,24 @@ using System.Web.Script.Serialization;
 using System.Collections.Generic;
 
 sealed class ArgosTranslator : IDisposable {
-    internal static readonly string Root = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Glossa", "argos");
-    static readonly string Python = Path.Combine(Root, "venv", "Scripts", "python.exe");
+    readonly string Root, Python;
+    internal ArgosTranslator() : this(ComponentSetup.Default.TranslationRoot) { }
+    internal ArgosTranslator(string root) {
+        Root = root;
+        Python = Path.Combine(root, "runtime", "python.exe");
+        if (!File.Exists(Python)) Python = Path.Combine(root, "venv", "Scripts", "python.exe");
+    }
     readonly SemaphoreSlim gate = new SemaphoreSlim(1, 1);
     readonly object sync = new object();
     Process worker;
     bool disposed;
 
-    internal static bool RuntimeInstalled { get { return File.Exists(Python); } }
-    internal static bool Installed(string direction) {
+    internal bool RuntimeInstalled { get { return File.Exists(Python); } }
+    internal bool Installed(string direction) {
         var dir = Path.Combine(Root, "models", direction);
         return File.Exists(Path.Combine(dir, "model", "model.bin"))
+            && File.Exists(Path.Combine(dir, "model", "config.json"))
+            && File.Exists(Path.Combine(dir, "model", "shared_vocabulary.json"))
             && File.Exists(Path.Combine(dir, "sentencepiece.model"));
     }
 
@@ -35,7 +41,7 @@ sealed class ArgosTranslator : IDisposable {
                 encoded = Convert.ToBase64String(buffer.ToArray());
             }
             // Keep the helper in the executable so portable builds use the matching protocol.
-            var start = new ProcessStartInfo(Python, "-I -u -c \"import base64;exec(base64.b64decode('" + encoded + "'))\"") {
+            var start = new ProcessStartInfo(Python, "-I -B -u -c \"import base64;exec(base64.b64decode('" + encoded + "'))\"") {
                 UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Root,
                 RedirectStandardInput = true, RedirectStandardOutput = true,
                 StandardOutputEncoding = Encoding.UTF8
@@ -50,10 +56,29 @@ sealed class ArgosTranslator : IDisposable {
         catch (InvalidOperationException) { }
     }
 
-    public async Task<string> Translate(string source, string target, CancellationToken token) {
+    public Task<string> Translate(string source, string target, CancellationToken token) {
         var direction = target == "中文" ? "en_zh" : "zh_en";
         if (!RuntimeInstalled || !Installed(direction))
             throw new InvalidOperationException("缺少 Argos 运行环境或该方向的语言包，请在设置中查看安装状态。");
+        return Request(new {direction = direction, text = source}, token);
+    }
+
+    internal Task<string> CheckOcr(CancellationToken token) {
+        // Test a generated line. Never capture the screen or use the clipboard.
+        const int width = 280, height = 80;
+        var pixels = new byte[width * height];
+        using (var image = new System.Drawing.Bitmap(width, height))
+        using (var g = System.Drawing.Graphics.FromImage(image))
+        using (var font = new System.Drawing.Font("Arial", 44, System.Drawing.GraphicsUnit.Pixel)) {
+            g.Clear(System.Drawing.Color.White);
+            g.DrawString("HELLO", font, System.Drawing.Brushes.Black, 15, 10);
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++) pixels[y * width + x] = image.GetPixel(x, y).R;
+        }
+        return Request(new {ocrTest = Convert.ToBase64String(pixels), width, height}, token);
+    }
+
+    async Task<string> Request(object request, CancellationToken token) {
         await gate.WaitAsync(token).ConfigureAwait(false);
         try {
             token.ThrowIfCancellationRequested();
@@ -63,7 +88,7 @@ sealed class ArgosTranslator : IDisposable {
                 using (timeout.Token.Register(() => Stop(process))) {
                     try {
                         var json = new JavaScriptSerializer();
-                        var line = json.Serialize(new {direction = direction, text = source}) + "\n";
+                        var line = json.Serialize(request) + "\n";
                         var bytes = Encoding.UTF8.GetBytes(line);
                         var input = process.StandardInput.BaseStream;
                         await input.WriteAsync(bytes, 0, bytes.Length, timeout.Token).ConfigureAwait(false);
