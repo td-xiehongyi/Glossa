@@ -18,9 +18,16 @@ internal sealed class DraftSentence {
         char c=draft[i];
         if(c=='.' && i>0 && i+1<draft.Length && draft[i-1]<128 && draft[i+1]<128 &&
            char.IsLetterOrDigit(draft[i-1]) && char.IsLetterOrDigit(draft[i+1])) return false;
+        if(c=='.' && i+1<draft.Length && draft[i+1]==' ') {
+            int start=i;
+            while(start>0 && i-start<5 && (char.IsLetter(draft[start-1]) || draft[start-1]=='.')) start--;
+            switch(draft.Substring(start,i-start).ToLowerInvariant()) {
+                case "mr": case "mrs": case "ms": case "dr": case "prof": case "e.g": case "i.e": return false;
+            }
+        }
         return Break(c);
     }
-    static bool Closing(char c) { return "”’」』】）)]".IndexOf(c) >= 0; }
+    static bool Closing(char c) { return "\"”’」』】）)]".IndexOf(c) >= 0; }
     internal static DraftSentence At(string draft, int caret) {
         if (caret < 0 || caret > draft.Length) return null;
         // Empty space after a newline belongs to the new paragraph.
@@ -32,7 +39,12 @@ internal sealed class DraftSentence {
             while (i < draft.Length && Break(draft[i]) && draft[i] != '\r' && draft[i] != '\n') i++;
             while (i < draft.Length && Closing(draft[i])) i++;
             int end = i;
-            if (caret >= start && caret <= end) {
+            // A trailing space typed after a full stop still belongs to the previous sentence.
+            // Keep it outside the range we select when accepting the suggestion.
+            int trailing=end;
+            while(trailing<draft.Length && (draft[trailing]==' ' || draft[trailing]=='\t')) trailing++;
+            if (caret >= start && (caret <= end || (caret<=trailing &&
+                (trailing==draft.Length || draft[trailing]=='\r' || draft[trailing]=='\n')))) {
                 while (start < end && char.IsWhiteSpace(draft[start])) start++;
                 while (end > start && char.IsWhiteSpace(draft[end-1])) end--;
                 return end > start ? new DraftSentence(draft,start,end) : null;
@@ -53,6 +65,10 @@ internal sealed class QqComposition {
         internal volatile string CommittedDraft;
     }
     Notice latest;
+    readonly Func<string,bool> confirmCommitted;
+
+    internal QqComposition() {}
+    internal QqComposition(Func<string,bool> confirmCommitted) { this.confirmCommitted=confirmCommitted; }
 
     internal void Changed(bool pending,string text,long time,Func<string> readRange,Func<string> readDraft) {
         var notice=new Notice{Pending=pending && !string.IsNullOrEmpty(text),Text=text,Time=time};
@@ -74,18 +90,24 @@ internal sealed class QqComposition {
             // Matching preedit stays active however long the user considers a candidate.
             if(now-notice.Time<Stopwatch.Frequency/4) return true;
             if(Interlocked.CompareExchange(ref latest,null,notice)!=notice) return true;
+            notice=null;
         } else if(notice!=null) {
             var committed=notice.CommittedDraft;
             if(committed!=null) {
                 if(rangeText==notice.ResidualText && readDraft()==committed)
                     return Volatile.Read(ref latest)!=notice;
                 if(Interlocked.CompareExchange(ref latest,null,notice)!=notice) return true;
+                notice=null;
             }
         }
         // A session can start mid-composition, and some providers omit events.
         // QQ reports the phonetic text even when its document offsets are wrong.
         // Inspect the whole range: a Latin initial alone is common in mixed drafts.
-        return IsPhonetic(rangeText);
+        if(!IsPhonetic(rangeText)) return false;
+        // Only an unconfirmed, phonetic-looking range can be stale. An explicit
+        // preedit above, or a new event during corroboration, always takes priority.
+        if(confirmCommitted==null || !confirmCommitted(rangeText)) return true;
+        return readRange()!=rangeText || Volatile.Read(ref latest)!=notice;
     }
     static bool IsPhonetic(string rangeText) {
         bool phonetic=false;

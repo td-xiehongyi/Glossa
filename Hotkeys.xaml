@@ -29,8 +29,8 @@
    <StackPanel Margin="20,12,20,0">
   <ComboBox x:Name="BindingChoice" SelectedIndex="0" Margin="0,0,0,8" AutomationProperties.Name="快捷键用途">
    <ComboBoxItem Content="划词翻译"/>
-   <ComboBoxItem Content="写作 · 开关英文预览"/>
-   <ComboBoxItem Content="写作 · 替换当前句"/>
+   <ComboBoxItem Content="写作 · 翻译与英文纠错"/>
+   <ComboBoxItem Content="写作 · 采纳当前句建议"/>
    <ComboBoxItem Content="截图翻译 · 框选区域"/>
   </ComboBox>
   <TextBlock Text="点击键帽，或直接按下键盘组合。划词翻译还可使用鼠标侧键。" TextWrapping="Wrap" Margin="0,0,0,12"/>

@@ -19,6 +19,11 @@ Expect "上一行。`r`n 下一行  " 9 '下一行' 7
 Expect "上一行。`r`n" 6 '' -1
 Expect '票价3.5元。好了。' 5 '票价3.5元。' 0
 Expect '去 qq.com 看看。' 6 '去 qq.com 看看。' 0
+Expect 'He go to school yesterday.  ' 28 'He go to school yesterday.' 0
+Expect 'One. Dr. Lee has 3.5 hours. Next.' 18 'Dr. Lee has 3.5 hours.' 5
+Expect 'She said "Hi!" They waved.' 13 'She said "Hi!"' 0
+Expect 'One. He go now. Next.' 9 'He go now.' 5
+Expect 'I use 微信 every day.' 6 'I use 微信 every day.' 0
 Expect '   ' 1 '' -1
 Expect '' 0 '' -1
 $first=At '我周五到。' 5
@@ -96,7 +101,7 @@ Add-Type -Path (Join-Path $PSScriptRoot 'WritingEditorFixture.cs')
 'QQ editor Read/Replace with displaced preedit and wrapped residue (simulated UIA): PASS'
 
 [WritingEditorFixture]::VerifyGeneric($type.Assembly)
-'Generic UIA focus, read-only/password guards, TextEdit/IMM routing, selection confirmation and restoration: PASS'
+'Generic UIA focus, read-only/password guards, TextEdit/IMM, single English edit, repeated and stale suggestions: PASS'
 
 Add-Type -AssemblyName WindowsBase
 $layout=$type.Assembly.GetType('WritingPlacement',$true)
@@ -113,18 +118,22 @@ function CheckPlacement($case,[Windows.Rect]$bounds,[Windows.Rect]$caret,$left,$
         if($actual -ne $expected) {throw "$case $field expected $expected, got $actual"}
     }
 }
-CheckPlacement 'small editor above' '300,300,200,80' '340,320,2,20' 250 194 $false 142
+CheckPlacement 'small editor above the insertion point' '300,300,200,80' '340,320,2,20' 191 214 $false 142
+CheckPlacement 'wide shallow composer with a short draft' '40,600,900,55' '246,603,1,26' 40 497 $false 198.5
+CheckPlacement 'following a wrapped line' '40,600,900,90' '620,635,2,26' 396 529 $false 217
+CheckPlacement 'first character at left edge' '40,600,900,55' '40,603,1,26' 40 497 $false 12
+CheckPlacement 'no caret in wide composer' '40,600,900,55' $empty 40 494 $false 14
 CheckPlacement 'top editor below' '300,12,200,40' $empty 250 58 $true 142
-CheckPlacement 'large follows caret' '50,30,900,730' '650,500,2,18' 501 394 $false 142
-CheckPlacement 'large follows first line below' '50,30,900,730' '650,40,2,18' 501 64 $true 142
-CheckPlacement 'caret outside editor' '100,200,600,400' '750,450,2,18' 250 94 $false 142
-CheckPlacement 'caret outside screen' '100,-200,600,600' '300,-100,2,18' 250 406 $true 142
+CheckPlacement 'large follows caret' '50,30,900,730' '650,500,2,18' 426 394 $false 217
+CheckPlacement 'large follows first line below' '50,30,900,730' '650,40,2,18' 426 64 $true 217
+CheckPlacement 'caret outside editor' '100,200,600,400' '750,450,2,18' 100 94 $false 14
+CheckPlacement 'caret outside screen' '100,-200,600,600' '300,-100,2,18' 100 406 $true 14
 CheckPlacement 'left edge' '0,300,20,40' $empty 0 194 $false 12
 CheckPlacement 'right edge' '980,300,20,40' $empty 700 194 $false 262
 $area=[Windows.Rect]::new(-1000,-200,1000,800)
 CheckPlacement 'secondary monitor' '-990,-190,20,40' $empty -1000 -144 $true 12
 $last=[Windows.Rect]::new(300,100,2,18)
-foreach($sample in @(@('316,100,2,18',$false),@('333,100,2,18',$true),@('302,118,2,18',$true))) {
+foreach($sample in @(@('309,100,2,18',$false),@('316,100,2,18',$true),@('302,118,2,18',$true))) {
     if($moved.Invoke($null,@($last,[Windows.Rect]::Parse($sample[0]))) -ne $sample[1]) {throw "Unstable caret placement $sample"}
 }
 'Writing placement above/below, caret tracking, work-area edges, arrow clamps and jitter threshold: PASS'

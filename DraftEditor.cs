@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -10,12 +11,12 @@ using System.Windows.Threading;
 using QQAutomation;
 
 internal abstract class DraftEditor {
-    protected const int TextPatternId=10014, TextEditPatternId=10032;
+    protected const int TextPatternId=10014, TextPattern2Id=10024, TextEditPatternId=10032;
     const int DraftLimit=16000;
     const TextPatternRangeEndpoint Start=(TextPatternRangeEndpoint)0, End=(TextPatternRangeEndpoint)1;
     internal readonly IntPtr Window;
     protected readonly IUIAutomationElement editor;
-    protected readonly IUIAutomationTextPattern Text;
+    protected IUIAutomationTextPattern Text;
     protected readonly IUIAutomationTextEditPattern Composition;
     protected readonly DraftDesktop desktop;
 
@@ -24,6 +25,7 @@ internal abstract class DraftEditor {
         Text=(IUIAutomationTextPattern)OptionalPattern(editor,TextPatternId);
         Composition=(IUIAutomationTextEditPattern)OptionalPattern(editor,TextEditPatternId);
         this.desktop=desktop;
+        ime=new QqComposition(ConfirmCommittedEnglish);
     }
     protected static object OptionalPattern(IUIAutomationElement input,int pattern) {
         try { return input.GetCurrentPattern(pattern); }
@@ -34,13 +36,18 @@ internal abstract class DraftEditor {
     }
     protected abstract bool SameEditor();
 
-    readonly QqComposition ime=new QqComposition();
+    readonly QqComposition ime;
+    protected virtual bool ConfirmCommittedEnglish(string rangeText) { return false; }
     readonly Stack<Action> unsubscribe=new Stack<Action>();
     string RangeText() {
-        var active=Composition.GetActiveComposition();
+        // Chromium may replace the input method provider together with an empty paragraph.
+        // A previously cached Latin range must not keep a committed word in preedit.
+        var current=(IUIAutomationTextEditPattern)OptionalPattern(editor,TextEditPatternId);
+        if(current==null) throw new COMException("暂时无法确认输入法状态。");
+        var active=current.GetActiveComposition();
         return active==null?null:active.GetText(DraftLimit+1);
     }
-    string BoundedDraft() {
+    protected string BoundedDraft() {
         var draft=Text.DocumentRange.GetText(DraftLimit+1);
         return draft!=null && draft.Length<=DraftLimit?draft:null;
     }
@@ -130,38 +137,67 @@ internal abstract class DraftEditor {
 
     internal sealed class Snapshot {
         internal DraftSentence Sentence;
-        internal bool Composing;
-        internal Rect Bounds, CaretBounds=Rect.Empty;
+        internal bool Composing, Retry;
+        internal Rect Bounds=Rect.Empty, CaretBounds=Rect.Empty;
+    }
+    internal Snapshot ReadPreview() {
+        try { return Read(); }
+        catch(COMException) {
+            // UIA can invalidate a range between two calls during a DOM update.
+            // Retry only the original editor. Never retry a write.
+            return desktop.Active(Window) ? new Snapshot{Retry=true} : null;
+        }
+    }
+    IUIAutomationTextRange InsertionPoint() {
+        var selection=Text.GetSelection();
+        if(selection!=null && selection.Length>0) {
+            if(selection.Length!=1) return null;
+            var range=selection.GetElement(0);
+            return range!=null && range.CompareEndpoints(Start,range,End)==0 ? range : null;
+        }
+        // Some providers omit the degenerate selection while rebuilding an editable paragraph.
+        // Never substitute the caret for a real selection or an inactive editor.
+        var extended=(IUIAutomationTextPattern2)OptionalPattern(editor,TextPattern2Id);
+        if(extended==null) return null;
+        int active;
+        var caret=extended.GetCaretRange(out active);
+        return active!=0 && caret!=null && caret.CompareEndpoints(Start,caret,End)==0 ? caret : null;
     }
     static Rect ReadCaretBounds(IUIAutomationTextRange caret) {
         try {
             var values=caret.GetBoundingRectangles();
             if(values!=null && values.Length>=4 && values.Take(4).All(v=>!double.IsNaN(v) && !double.IsInfinity(v)) &&
-               values[2]>0 && values[3]>0) return new Rect(values[0],values[1],values[2],values[3]);
+               values[2]>=0 && values[3]>0) return new Rect(values[0],values[1],Math.Max(1,values[2]),values[3]);
         } catch(COMException) {} // Geometry is optional even when text ranges work.
         return Rect.Empty;
     }
     internal Snapshot Read() {
         if (!SameEditor()) return null;
         var rect=editor.CurrentBoundingRectangle;
-        if (rect.right<=rect.left || rect.bottom<=rect.top) return null;
+        if (rect.right<=rect.left || rect.bottom<=rect.top) return new Snapshot{Retry=true};
         var bounds=new Rect(rect.left,rect.top,rect.right-rect.left,rect.bottom-rect.top);
+        // Rich editors can replace their empty paragraph on the first keystroke.
+        // Resolve its current text provider without changing the identity of the focused editor.
+        var current=(IUIAutomationTextPattern)OptionalPattern(editor,TextPatternId);
+        if(current==null) return new Snapshot{Retry=true};
+        Text=current;
         var shot=new Snapshot{Bounds=bounds,Composing=IsComposing()};
-        var selection=Text.GetSelection();
-        if (selection==null || selection.Length!=1) return shot;
-        var caret=selection.GetElement(0);
-        if (caret.CompareEndpoints(Start,caret,End)!=0) return shot;
+        var caret=InsertionPoint();
+        if(caret==null) return shot;
         shot.CaretBounds=ReadCaretBounds(caret);
-        if(shot.Composing) return shot;
+        if(!shot.Composing) shot.Sentence=ReadSentence(caret);
+        return shot;
+    }
+    protected DraftSentence ReadSentence(IUIAutomationTextRange caret) {
         var doc=Text.DocumentRange;
         string draft=doc.GetText(DraftLimit+1);
-        if (draft==null || draft.Length>DraftLimit) return shot;
-        doc.MoveEndpointByRange(End,caret,Start);
-        string prefix=doc.GetText(DraftLimit+1);
-        if (!draft.StartsWith(prefix,StringComparison.Ordinal)) return shot;
+        if (string.IsNullOrWhiteSpace(draft) || draft.Length>DraftLimit) return null;
+        var before=doc.Clone();
+        before.MoveEndpointByRange(End,caret,Start);
+        string prefix=before.GetText(DraftLimit+1);
+        if (prefix==null || !draft.StartsWith(prefix,StringComparison.Ordinal)) return null;
         var sentence=DraftSentence.At(draft,prefix.Length);
-        if(sentence!=null && sentence.Text.Length<=4000 && LocalTranslator.Target(sentence.Text)=="英文") shot.Sentence=sentence;
-        return shot;
+        return sentence!=null && sentence.Text.Length<=4000 ? sentence : null;
     }
     IUIAutomationTextRange FindSentence(DraftSentence sentence) {
         var doc=Text.DocumentRange;
@@ -183,10 +219,9 @@ internal abstract class DraftEditor {
         if (current==null || !shown.Matches(current.Sentence)) return false;
         var range=FindSentence(shown);
         if (range==null || !stillActive() || !SameEditor() || IsComposing()) return false;
-        var selection=Text.GetSelection();
-        if(selection==null || selection.Length!=1) return false;
-        var caret=selection.GetElement(0).Clone();
-        if(caret.CompareEndpoints(Start,caret,End)!=0) return false;
+        var insertion=InsertionPoint();
+        if(insertion==null) return false;
+        var caret=insertion.Clone();
         bool typed=false;
         try {
             range.Select();
@@ -254,6 +289,31 @@ internal sealed class UiaDraftEditor : DraftEditor {
     UiaDraftEditor(IntPtr window,IUIAutomation api,IUIAutomationElement root,IUIAutomationElement input,
                    DraftDesktop desktop) : base(window,input,desktop) {
         this.api=api; this.root=root;
+    }
+    // ValuePattern alone can include preedit. Require an English clause AND a
+    // complete Latin word with a non-pinyin ending or internal consonant cluster.
+    // Check the active word itself: an English prefix must not clear a new "ni hao".
+    static readonly Regex LatinRange=new Regex(@"\A[A-Za-z]+(?: +[A-Za-z]+)*\z");
+    static readonly Regex EnglishWord=new Regex(@"[bcdfhjklmpqstvwxyz]\z|[bcdfhjklmpqstvwxyz][bcdfgjklmnpqrstvwxyz]");
+    static readonly Regex EnglishContext=new Regex(@"\b(i|we|he|she|you|they|the|this|that|is|am|are|was|were|and|to|of|at|it|in|my|your|for|with|have|has|will|can)\b",
+        RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    protected override bool ConfirmCommittedEnglish(string rangeText) {
+        string fragment=rangeText.Trim(' ');
+        if(fragment.Length<3 || fragment.Length>4000 || !LatinRange.IsMatch(fragment)) return false;
+        string last=fragment.Substring(fragment.LastIndexOf(' ')+1).ToLowerInvariant();
+        if(last.Length<3 || last.IndexOfAny(new[]{'a','e','i','o','u'})<0 || !EnglishWord.IsMatch(last)) return false;
+        if(desktop.ImmActive(Window)) return false;
+        var selection=Text.GetSelection();
+        if(selection==null || selection.Length!=1) return false;
+        var sentence=ReadSentence(selection.GetElement(0));
+        if(sentence==null || !EnglishContext.IsMatch(sentence.Text)) return false;
+        string clause=sentence.Text.TrimEnd('.','!','?').Replace(',',' ');
+        if(!clause.Contains(" ") || !LatinRange.IsMatch(clause) ||
+           !(" "+clause+" ").Contains(" "+fragment+" ")) return false;
+        var value=(IUIAutomationValuePattern)OptionalPattern(editor,ValuePatternId);
+        string reported=value==null ? null : value.CurrentValue;
+        return reported!=null && reported.TrimEnd('\r','\n')==sentence.Draft.TrimEnd('\r','\n') &&
+               BoundedDraft()==sentence.Draft && !desktop.ImmActive(Window);
     }
     static IUIAutomationElement Focused(IUIAutomation api,IUIAutomationElement root) {
         var focus=api.GetFocusedElement();

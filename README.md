@@ -4,7 +4,7 @@
 
 ## 当前开发版 · 首次使用
 
-开发版支持 Windows x64，提供[单文件程序](release/screenshot-preview/译澈.exe)、[便携 ZIP](release/screenshot-preview/Glossa-Screenshot-Preview.zip) 和 [MSI 安装包](release/screenshot-preview/Glossa-Screenshot-Preview.msi)。下方 GitHub v1.1.0 下载仍是旧版，暂未包含一键安装和截图翻译。
+截图翻译预览版支持 Windows x64，提供[单文件程序](release/screenshot-preview/译澈.exe)、[便携 ZIP](release/screenshot-preview/Glossa-Screenshot-Preview.zip) 和 [MSI 安装包](release/screenshot-preview/Glossa-Screenshot-Preview.msi)。这些截图版安装文件未包含英文输入纠错。英文纠错请使用最新源码构建版。下方 GitHub v1.1.0 下载仍是旧版，暂未包含一键安装和截图翻译。
 
 1. 打开「译澈 Glossa」或解压后双击 `译澈.exe`。首次启动会打开「翻译引擎」。选「暂时跳过」后，可双击托盘图标回到设置。
 2. 点击「一键安装」。完整下载约 206 MB，请预留 650 MB。译澈会准备独立运行环境、Argos 中英双向语言包和中英文文字识别组件。无需自己安装 Python、Ollama 或运行命令。
@@ -51,13 +51,22 @@ powershell.exe -NoProfile -Sta -File .\tests\Verify-Setup.ps1 -Exe .\Glossa.exe
 powershell.exe -NoProfile -Sta -File .\tests\Verify-Setup.ps1 -Exe .\Glossa.exe -Scenario Model
 powershell.exe -NoProfile -Sta -File .\tests\Verify-ScreenshotOcr.ps1 -Exe .\Glossa.exe
 powershell.exe -NoProfile -Sta -File .\tests\Verify-ScreenshotDesktop.ps1 -Exe .\Glossa.exe
+powershell.exe -NoProfile -Sta -File .\tests\Verify-WritingSentence.ps1 -Exe .\Glossa.exe
+powershell.exe -NoProfile -Sta -File .\tests\Verify-EnglishProofreading.ps1 -Exe .\Glossa.exe
+powershell.exe -NoProfile -Sta -File .\tests\Verify-WritingDesktop.ps1 -Exe .\Glossa.exe
 ```
 
 第一组测试验证首次引导、跳过、损坏文件和下载失败。第二组通过内存中的模拟服务验证模型下载确认、跳过、中断与重试。要复测完整离线安装，给 `Verify-Setup.ps1` 传入 `-Packages` 目录，放入清单中除 Ollama 外的 10 个文件，文件名使用小写 SHA-256，不加扩展名。用 `-Scenario FirstRun`、`ExistingOllama` 和 `Recovery` 分别验证首次自动启用、原配置保留和安装恢复。
 
-截图测试需要已安装的基础组件。`Verify-ScreenshotOcr.ps1` 在内存中生成中英文样例并检查坐标换算。`Verify-ScreenshotDesktop.ps1` 需要可交互桌面和空闲的默认快捷键。它会临时移动鼠标，在专用测试窗口中框选文字，检查双向翻译、展开、两个复制按钮的回调、取消和重试，保留系统剪贴板。测试时请勿操作鼠标键盘。若已有正在运行的 Ollama 和 qwen2.5:7b，可增加 `-Engine ollama` 验证该引擎。
+写作测试中，`Verify-WritingSentence.ps1` 检查当前句、输入法状态和替换范围。`Verify-EnglishProofreading.ps1` 默认离线测试语言判断、改动标记和输出校验，加 `-LiveModel` 可用正在运行的本机 qwen2.5:7b 复测。
 
-制作本地测试包可运行 `.\package-preview.ps1 -WixBin <WiX 3.14 工具目录>`。输出在 `release\screenshot-preview`。MSI 使用 1.1.2 作为升级测试版本号，沿用 v1.1.0 的按用户安装目录与升级标识。
+`Verify-WritingDesktop.ps1` 使用独立的 Windows 测试编辑框和临时配置，需要已安装的基础翻译组件和本机模型。加 `-MissingModel` 可以通过模拟服务检查缺模型提示和跳过操作。默认使用临时快捷键，退出其他译澈实例后可加 `-DefaultHotkeys` 测试默认键。测试会操作测试窗口的键盘和鼠标，请在可交互桌面上运行，期间请勿切换窗口。
+
+截图测试需要已安装的基础组件。`Verify-ScreenshotOcr.ps1` 在内存中生成中英文样例并检查坐标换算。`Verify-ScreenshotDesktop.ps1` 需要可交互桌面和空闲的默认快捷键。它会临时移动鼠标，在专用测试窗口中框选文字，检查双向翻译、展开、取消和重试，默认保留系统剪贴板。测试时请勿操作鼠标键盘。若已有正在运行的 Ollama 和 qwen2.5:7b，可增加 `-Engine ollama` 验证该引擎。
+
+**仅在允许覆盖当前剪贴板时**给桌面测试增加 `-TestClipboard`。测试会点击卡片的复制按钮，将原文和译文粘贴到独立文本框逐字比对，同时检查剪贴板占用、快速切换、超时重试和收起卡片后的取消行为。
+
+制作本地测试包可运行 `.\package-preview.ps1 -WixBin <WiX 3.14 工具目录>`。输出在 `release\screenshot-preview`。MSI 使用 1.1.3 作为升级测试版本号，沿用 v1.1.0 的按用户安装目录与升级标识。
 
 </details>
 
@@ -102,13 +111,30 @@ ollama pull qwen2.5:7b
 
 已有该模型可以直接在设置中选择「Ollama 本地模型」。译澈请求本机 `127.0.0.1:11434` 上的服务。模型准备完成后支持离线翻译。
 
-## 开发版 · QQ 打字时参考英文
+## 源码构建版 · 写作预览与英文纠错
 
-在 Windows QQ 的聊天输入框按 `Ctrl + Shift + K` 开启预览。汉字上屏并停顿约半秒后，译澈使用当前本地引擎翻译光标所在的句子，结果显示在输入框上方。再按一次可关闭，离开输入框或切换会话也会关闭。
+在 Windows 的 Codex 输入框、QQ 聊天输入框等支持的编辑框中，按 `Ctrl + Shift + K` 开启写作预览。可以先开启再输入，也可以写好后开启。停顿约半秒后，译澈开始检查光标所在的一句。再次按键、离开输入框或切换会话会关闭预览。
 
-按 `Ctrl + Shift + L` 可将当前句替换为卡片上显示的英文，随后可继续编辑并自行发送。例如，输入「我下课了。你在哪儿？」并将光标留在末尾，替换后的草稿可以是「我下课了。Where are you?」。改字后请等新译文显示，再按替换键。
+开启后，光标上方会保留一个带绿点的「写作已开启」小标记。使用输入法选词时会显示「等待上屏」，较慢的英文检查会显示「英文检查中」。有建议时标记会让位给卡片，手动采纳或继续输入后恢复。上方空间不足时，标记和卡片会移到下方。编辑器未提供光标坐标时，会靠近输入框显示。
 
-两组快捷键均可在「设置 → 翻译快捷键」按用途分别修改。此功能依赖 QQ 客户端向 Windows 公开聊天编辑器和输入法状态；无法识别输入框时，译澈会提示原因。
+如果没看到标记或卡片，请先点进可编辑的正文区域，再按一次快捷键。切换输入框后需重新开启。编辑器短暂刷新时，译澈会撤掉旧建议，在原输入框内重试读取，不会自动重试替换。
+
+| 输入 | 预览和采纳 |
+| --- | --- |
+| `hello` | 保留小标记。单个小写单词仅首字母大小写发生变化时，不弹纠错卡。 |
+| `hello yestoday i go to supermarket` | **Hello, yesterday I went** to **the** supermarket（停顿后即可检查，无需补句号或按回车）。 |
+| `hello ,i go to supermarket yestodey` | **Hello, I went** to **the** supermarket **yesterday**（从 `hello` 继续输入也会重新检查，保留原句末尾的标点习惯）。 |
+| `i go to supermarket yestoday.` | **I went** to **the** supermarket **yesterday**. |
+| `He go to school yesterday.` | 显示 He **went** to school yesterday.，高亮改动并用中文解释时态。 |
+| `He went to school yesterday.` | 未发现错误时保持安静。 |
+| `He use 微信 every day.` | 建议 He **uses** 微信 every day.，保留中文名称。 |
+| `这个 API 返回 404` | 依据主要语言使用当前翻译引擎给出英文参考。 |
+
+- **手动采纳**。仅在看到建议时按 `Ctrl + Shift + L`，只替换当前句。前后句保留，解释和高亮不会写入草稿。改字后请等新建议出现，再按一次。译澈不会自动发送。两组按键可以在「设置 → 翻译快捷键」中修改。
+- **等待上屏**。输入法正在选词时暂停检查。在 Codex 这类编辑框中，如果残留的英文看起来像拼音，译澈会核对当前句、编辑框文本和输入法状态。能确认是已输入的英文时恢复检查。输入法仍在组词或无法核实草稿时，不会替换文字。
+- **中英混排**。难以判断主要语言时，点「中译英」或「英文纠错」选择当前句的处理方式。混合句的建议卡上也可以切换。
+- **本机模型**。中文翻译沿用已选引擎。英文纠错独立使用本机 `qwen2.5:7b`，选择 Argos 也能用。缺少模型时可点「引擎设置」，核对下载量和空间后再确认安装，或者点「本次跳过」继续使用中文翻译。下次开启写作预览会重新检查。
+- **适用范围**。写作预览依赖 Windows UI 自动化提供可编辑文本与光标。密码框、只读框和无法核实的范围不会被替换。程序会读取编辑框草稿来核对位置，只将当前句送入本地引擎。模型可能误判时态、专有名称或口语表达，采纳前请核对。
 
 ## 日常使用
 
@@ -131,6 +157,7 @@ ollama pull qwen2.5:7b
 | 提示「未获取到选中文字」 | 确认选区是可复制的正文。在 WPS PDF 中可以先双击选中一个单词，再按翻译键。 |
 | 截图提示缺少文字识别组件 | 点卡片里的「引擎设置」，选择「一键安装」或「补齐组件」。原来的引擎选择会保留。 |
 | 未识别到清晰文字 | 放大文字，排除图标和无关背景，点击「重新框选」。对视频请先暂停。 |
+| 复制按钮显示「重试中…」 | 其他程序正在使用剪贴板，译澈会自动重试约两秒。如果显示「剪贴板忙」，稍后再点一次。等待时收起卡片会取消复制。 |
 | 快捷键没有反应 | 确认译澈正在通知区域运行。如果组合键已被占用，可在设置中换一组并保存。 |
 
 离线语言包来自 [Argos Translate 官方语言包目录](https://github.com/argosopentech/argospm-index)，本机推理使用 [CTranslate2](https://github.com/OpenNMT/CTranslate2) 和 [SentencePiece](https://github.com/google/sentencepiece)。

@@ -45,7 +45,15 @@
         <Grid>
             <StackPanel><ScrollViewer x:Name="Scroll" MaxHeight="260" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
+                    <DockPanel x:Name="WritingHeader" Visibility="Collapsed" Margin="0,0,0,5">
+                        <TextBlock x:Name="WritingShortcut" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                   FontSize="12" Opacity="0.80" Foreground="{Binding Foreground,ElementName=Body}"/>
+                        <TextBlock x:Name="WritingTitle" FontSize="13" FontWeight="SemiBold"
+                                   Foreground="{Binding Foreground,ElementName=Body}"/>
+                    </DockPanel>
                     <TextBlock x:Name="Body" TextWrapping="Wrap" FontSize="16" LineHeight="24"/>
+                    <TextBlock x:Name="WritingReason" Visibility="Collapsed" TextWrapping="Wrap" FontSize="13"
+                               LineHeight="20" Margin="0,6,0,0" Foreground="{Binding Foreground,ElementName=Body}"/>
                     <Expander x:Name="OcrSource" Header="识别原文" Margin="0,10,0,0" Visibility="Collapsed"
                               FontSize="13" Foreground="{Binding Foreground, ElementName=Body}">
                         <TextBlock x:Name="OcrBody" Margin="2,6,4,0" TextWrapping="Wrap" LineHeight="21"

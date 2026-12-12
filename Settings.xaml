@@ -110,7 +110,7 @@
          <Button x:Name="InstallModel" Style="{StaticResource SetupButton}" Content="检测中…" MinWidth="108" IsEnabled="False"/>
          <RadioButton x:Name="OllamaChoice" GroupName="Engine" Content="本地模型 · Ollama（可选）" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </DockPanel>
-        <TextBlock Style="{StaticResource Detail}" Text="使用 qwen2.5:7b 翻译。基础翻译不需要下载大模型。"/>
+        <TextBlock Style="{StaticResource Detail}" Text="英文纠错使用 qwen2.5:7b。模型就绪后，即使选用基础翻译也能纠错。"/>
         <TextBlock x:Name="ModelStatus" Style="{StaticResource Detail}" Text="正在检测本机环境…"/>
         <Border Style="{StaticResource Rule}"/>
         <DockPanel>

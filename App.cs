@@ -306,7 +306,7 @@ partial class App : Application {
             }
         }return CallNextHookEx(IntPtr.Zero,code,m,d);
     }
-    void UpdateMouse(){if(IsSide(vk) || copying || card!=null&&card.IsVisible){if(mouseHook==IntPtr.Zero)mouseHook=SetWindowsHookEx(14,mouseFn,GetModuleHandle(null),0);}else if(mouseHook!=IntPtr.Zero){UnhookWindowsHookEx(mouseHook);mouseHook=IntPtr.Zero;}}
+    void UpdateMouse(){if(IsSide(vk) || copying || writing!=null || card!=null&&card.IsVisible){if(mouseHook==IntPtr.Zero)mouseHook=SetWindowsHookEx(14,mouseFn,GetModuleHandle(null),0);}else if(mouseHook!=IntPtr.Zero){UnhookWindowsHookEx(mouseHook);mouseHook=IntPtr.Zero;}}
     void Cancel(){if(current!=null){current.Cancel();current.Dispose();current=null;}}
     void Dismiss(){EndWriting();Cancel();ClearScreenshot();source=answer=null;SetSpinner(false);if(card!=null){card.Hide();body.Text="";}UnregisterHotKey(sink.Handle,2);UpdateMouse();}
     async void BeginSelection(){
@@ -375,6 +375,7 @@ partial class App : Application {
         row.Children.Add(language);row.Children.Add(copy);
         BindScreenshotCard(layout,row);
         row.Children.Add(retry);row.Children.Add(configure);
+        BindWritingCard(layout,row);
         card.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){e.Handled=true;Dismiss();}};
         card.SizeChanged+=(s,e)=>Place();
         if(!SystemParameters.HighContrast){

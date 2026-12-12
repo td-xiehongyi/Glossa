@@ -307,7 +307,7 @@ partial class App {
                 ShowModel(await app.translator.Detect(token));
             }
             if (state != State.Ready) throw new IOException("未检测到完整的 qwen2.5:7b 模型，请重试。");
-            status.Text = "模型已就绪。可选择本地模型并试译。";
+            status.Text = "模型已就绪，可直接使用英文纠错。切换翻译引擎需另行保存。";
         }
 
         async Task TryEngine(CancellationToken token) {
