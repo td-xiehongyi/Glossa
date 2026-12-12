@@ -71,6 +71,7 @@ partial class App {
         copyAttempt++;
         copy=inlineCopy;
         SetPinned(false);
+        ResetTerms();
         sourceWord.Text="";
         sourceWord.Visibility=Visibility.Collapsed;
         inlineCopy.Visibility=shotFooter.Visibility=writingFooter.Visibility=Visibility.Collapsed;
@@ -105,9 +106,13 @@ partial class App {
         shotCopy.Visibility=Visibility.Visible;
         copy.Content=CopyLabel(copy);
         if(word && answer.Length<=16) SetResultType(27,36,FontWeights.Bold);
-        else if(ready && answer.Length<=32) SetResultType(23,34,FontWeights.SemiBold);
+        else if(ready && target=="中文" && !isScreenshot && answer.Length>10) {
+            if(answer.Length<=24) SetResultType(19,29,FontWeights.Medium);
+            else SetResultType(17,26,FontWeights.Normal);
+        } else if(ready && answer.Length<=32) SetResultType(23,34,FontWeights.SemiBold);
         else SetResultType(17,26,FontWeights.Normal);
         RefreshScreenshotCard();
+        ShowTranslationTools();
         if(ready && answer.Length>160)
             card.Width=Math.Min(480,SystemParameters.WorkArea.Width);
     }

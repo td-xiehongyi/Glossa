@@ -14,6 +14,7 @@
   <SolidColorBrush x:Key="SettingsAccentText" Color="White"/>
   <SolidColorBrush x:Key="SettingsHover" Color="#DDEEFF"/>
   <SolidColorBrush x:Key="SettingsSelected" Color="#C9E4FF"/>
+  <SolidColorBrush x:Key="SettingsWarning" Color="#A6372E"/>
   <SolidColorBrush x:Key="SettingsReady" Color="#1D793C"/>
   <SolidColorBrush x:Key="SettingsKey" Color="#FCFEFF"/>
   <SolidColorBrush x:Key="SettingsKeyBorder" Color="#A4BDDA"/>
@@ -167,6 +168,7 @@
       <RadioButton x:Name="NavHome" Style="{StaticResource SideNav}" Tag="&#xE713;" Content="常规"/>
       <RadioButton x:Name="NavKeys" Style="{StaticResource SideNav}" Tag="&#xE765;" Content="快捷键"/>
       <RadioButton x:Name="NavTranslate" Style="{StaticResource SideNav}" Tag="&#xE8C1;" Content="翻译"/>
+      <RadioButton x:Name="NavGlossary" Style="{StaticResource SideNav}" Tag="&#xE8F1;" Content="个人术语"/>
       <RadioButton x:Name="NavWriting" Style="{StaticResource SideNav}" Tag="&#xE70F;" Content="写作辅助"/>
       <RadioButton x:Name="NavAppearance" Style="{StaticResource SideNav}" Tag="&#xE790;" Content="外观"/>
       <RadioButton x:Name="NavComponents" Style="{StaticResource SideNav}" Tag="&#xEA86;" Content="组件管理"/>
@@ -313,6 +315,120 @@
        <TextBlock Style="{StaticResource SectionHeading}" Text="本机处理"/>
        <TextBlock Style="{StaticResource Explanation}" Text="翻译、截图识别和英文纠错均在本机处理。下载安装组件需要联网。"/>
       </StackPanel>
+     </ScrollViewer>
+    </TabItem>
+    <TabItem Header="个人术语" x:Name="GlossaryTab">
+     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <Grid Margin="26,0,26,24">
+       <Grid.Resources>
+        <Style x:Key="TermInput" TargetType="TextBox">
+         <Setter Property="Background" Value="{DynamicResource SettingsKey}"/>
+         <Setter Property="Foreground" Value="{DynamicResource SettingsInk}"/>
+         <Setter Property="BorderBrush" Value="{DynamicResource SettingsKeyBorder}"/>
+         <Setter Property="BorderThickness" Value="1"/>
+         <Setter Property="Padding" Value="9,7"/>
+         <Setter Property="FontSize" Value="16"/>
+         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+          <Border CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+           <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/>
+          </Border>
+         </ControlTemplate></Setter.Value></Setter>
+         <Style.Triggers>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource SettingsBlue}"/></Trigger>
+         </Style.Triggers>
+        </Style>
+       </Grid.Resources>
+       <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+        <RowDefinition Height="*" MinHeight="140"/>
+       </Grid.RowDefinitions>
+       <TextBlock Style="{StaticResource Explanation}" Text="划词和截图翻译优先使用个人译法。英文匹配完整单词或词组，忽略大小写。词表仅保存在本机。"/>
+       <Grid Grid.Row="1">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <StackPanel>
+         <Label Content="英文术语" Target="{Binding ElementName=GlossaryEnglish}" Padding="0,0,0,7" Foreground="{DynamicResource SettingsInk}" FontWeight="SemiBold"/>
+         <TextBox x:Name="GlossaryEnglish" Style="{StaticResource TermInput}" AutomationProperties.Name="英文术语" ToolTip="英文单词或词组，最多 80 个字符"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2">
+         <Label Content="中文译法" Target="{Binding ElementName=GlossaryChinese}" Padding="0,0,0,7" Foreground="{DynamicResource SettingsInk}" FontWeight="SemiBold"/>
+         <TextBox x:Name="GlossaryChinese" Style="{StaticResource TermInput}" AutomationProperties.Name="中文译法" ToolTip="中文译法，最多 80 个字符"/>
+        </StackPanel>
+       </Grid>
+       <DockPanel Grid.Row="2" Margin="0,12,0,0">
+        <Button x:Name="GlossarySave" Style="{StaticResource PageAction}" Content="添加术语"/>
+        <Button x:Name="GlossaryCancel" Style="{StaticResource PageSecondary}" Content="取消" Margin="0,0,8,0" MinWidth="64" Visibility="Collapsed"/>
+        <TextBlock Text="每项限 80 个字符" Style="{StaticResource Explanation}" VerticalAlignment="Center" FontSize="14" Margin="0,0,8,0"/>
+       </DockPanel>
+       <DockPanel Grid.Row="3" Margin="0,12,0,0">
+        <Button x:Name="GlossaryRetry" Style="{StaticResource PageSecondary}" Content="重新读取" Visibility="Collapsed" Margin="8,0,0,0"/>
+        <TextBlock x:Name="GlossaryStatus" TextWrapping="Wrap" LineHeight="22" VerticalAlignment="Center" Foreground="{DynamicResource SettingsMuted}"/>
+       </DockPanel>
+       <StackPanel Grid.Row="4">
+        <Border Style="{StaticResource Rule}"/>
+        <DockPanel Margin="0,0,0,12">
+         <Button x:Name="GlossaryDelete" Content="删除" Style="{StaticResource PageSecondary}" MinWidth="65" IsEnabled="False"/>
+         <Button x:Name="GlossaryEdit" Content="修改" Style="{StaticResource PageSecondary}" MinWidth="65" Margin="0,0,8,0" IsEnabled="False"/>
+         <TextBlock x:Name="GlossaryCount" Style="{StaticResource SectionHeading}" Text="已保存" VerticalAlignment="Center" Margin="0"/>
+        </DockPanel>
+       </StackPanel>
+       <StackPanel Grid.Row="5" x:Name="GlossaryDeleteBox" Visibility="Collapsed">
+        <TextBlock x:Name="GlossaryDeletePrompt" TextWrapping="Wrap" LineHeight="23"/>
+        <WrapPanel HorizontalAlignment="Right" Margin="0,10,0,12">
+         <Button x:Name="GlossaryCancelDelete" Content="取消" Style="{StaticResource PageSecondary}" Margin="0,0,8,0"/>
+         <Button x:Name="GlossaryConfirmDelete" Content="确认删除" Style="{StaticResource PageSecondary}" Foreground="{DynamicResource SettingsWarning}"/>
+        </WrapPanel>
+       </StackPanel>
+       <Grid Grid.Row="6">
+        <ListBox x:Name="GlossaryList" MaxHeight="264" AutomationProperties.Name="已保存的个人术语" SelectionMode="Single"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 Background="Transparent" BorderThickness="0" Padding="0">
+         <ListBox.ItemContainerStyle>
+          <Style TargetType="ListBoxItem">
+           <Setter Property="Foreground" Value="{DynamicResource SettingsInk}"/>
+           <Setter Property="Cursor" Value="Hand"/>
+           <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+            <Border BorderBrush="{DynamicResource SettingsLine}" BorderThickness="0,0,0,1">
+             <Border x:Name="ItemFace" CornerRadius="7" Padding="10,12" Background="Transparent">
+              <ContentPresenter/>
+             </Border>
+            </Border>
+            <ControlTemplate.Triggers>
+             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ItemFace" Property="Background" Value="{DynamicResource SettingsHover}"/></Trigger>
+             <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="ItemFace" Property="Background" Value="{DynamicResource SettingsSelected}"/>
+              <Setter Property="Foreground" Value="{DynamicResource SettingsBlue}"/>
+              <Setter Property="FontWeight" Value="SemiBold"/>
+             </Trigger>
+             <MultiDataTrigger>
+              <MultiDataTrigger.Conditions>
+               <Condition Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True"/>
+               <Condition Binding="{Binding IsSelected,RelativeSource={RelativeSource Self}}" Value="True"/>
+              </MultiDataTrigger.Conditions>
+              <Setter TargetName="ItemFace" Property="Background" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"/>
+              <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
+             </MultiDataTrigger>
+            </ControlTemplate.Triggers>
+           </ControlTemplate></Setter.Value></Setter>
+          </Style>
+         </ListBox.ItemContainerStyle>
+         <ListBox.ItemTemplate>
+          <DataTemplate>
+           <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="34"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding English}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="→" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="2" Text="{Binding Chinese}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+           </Grid>
+          </DataTemplate>
+         </ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel x:Name="GlossaryEmpty" Visibility="Collapsed" IsHitTestVisible="False" VerticalAlignment="Center">
+         <TextBlock Text="还没有个人术语" FontSize="17" FontWeight="SemiBold" TextAlignment="Center"/>
+         <TextBlock Style="{StaticResource Explanation}" Text="例如，将「inference」译为「推理」。" TextAlignment="Center" Margin="0,6,0,0"/>
+        </StackPanel>
+       </Grid>
+      </Grid>
      </ScrollViewer>
     </TabItem>
    </TabControl>

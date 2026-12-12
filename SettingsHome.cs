@@ -16,7 +16,7 @@ partial class App {
             var resources = shell.Resources;
             foreach (string name in new[] { "Paper", "Sidebar", "HomePaper", "Key" })
                 resources["Settings" + name] = SystemColors.WindowBrush;
-            foreach (string name in new[] { "Ink", "Muted", "Line", "Edge", "KeyBorder" })
+            foreach (string name in new[] { "Ink", "Muted", "Line", "Edge", "KeyBorder", "Warning" })
                 resources["Settings" + name] = SystemColors.WindowTextBrush;
             resources["SettingsReady"] = resources["SettingsBlue"] = SystemColors.HighlightBrush;
             resources["SettingsAccentText"] = SystemColors.HighlightTextBrush;
@@ -60,7 +60,7 @@ partial class App {
         var brandName = (TextBlock)shell.FindName("BrandName");
         var choices = (ComboBox)((Border)((TabItem)pages.Items[KeysPage]).Content).FindName("BindingChoice");
         var componentsNav = (RadioButton)shell.FindName("NavComponents");
-        var nav = Array.ConvertAll(new[] {"NavKeys", "NavAppearance", "NavTranslate", "NavHome", "NavWriting", "NavAbout"},
+        var nav = Array.ConvertAll(new[] {"NavKeys", "NavAppearance", "NavTranslate", "NavHome", "NavWriting", "NavAbout", "NavGlossary"},
             name => (RadioButton)shell.FindName(name));
         Action<int> edit = key => {
             pages.SelectedIndex = KeysPage;
@@ -128,6 +128,7 @@ partial class App {
         ((Button)shell.FindName("WritingModel")).Click += (s,e) => manage("InstallModel");
         ((Button)shell.FindName("WritingKeys")).Click += (s,e) => edit(PreviewAction + 1);
         ((Button)shell.FindName("AcceptKeys")).Click += (s,e) => edit(ReplaceAction + 1);
+        new GlossaryPanel(this, shell);
         int start = showEngine ? EnginePage : HomePage;
         if (pages.SelectedIndex != start) pages.SelectedIndex = start;
         else sync();

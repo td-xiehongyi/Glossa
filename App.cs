@@ -318,7 +318,7 @@ partial class App : Application {
     }
     void UpdateMouse(){if(IsSide(vk) || copying || writing!=null || card!=null&&card.IsVisible){if(mouseHook==IntPtr.Zero)mouseHook=SetWindowsHookEx(14,mouseFn,GetModuleHandle(null),0);}else if(mouseHook!=IntPtr.Zero){UnhookWindowsHookEx(mouseHook);mouseHook=IntPtr.Zero;}}
     void Cancel(){if(current!=null){current.Cancel();current.Dispose();current=null;}}
-    void Dismiss(){EndWriting();Cancel();ClearScreenshot();source=answer=null;SetSpinner(false);if(card!=null){ResetPopup();card.Hide();body.Text="";}UnregisterHotKey(sink.Handle,2);UpdateMouse();}
+    void Dismiss(){EndWriting();Cancel();ClearScreenshot();selectedRange=null;selectedWindow=IntPtr.Zero;source=answer=null;SetSpinner(false);if(card!=null){ResetPopup();card.Hide();body.Text="";}UnregisterHotKey(sink.Handle,2);UpdateMouse();}
     async void BeginSelection(){
         var original=Selection.GetForegroundWindow();Dismiss();
         var cursor=F.Cursor.Position;anchor=new Point(cursor.X,cursor.Y+12);
@@ -346,16 +346,10 @@ partial class App : Application {
                 anchor=new Point(value.Bounds.Left+Math.Min(26,value.Bounds.Width/2),value.Bounds.Bottom+6);
                 selectionTop=value.Bounds.Top-6;
             }
+            selectedRange=value.CanReadContext ? value : null;
+            selectedWindow=original;
             source=value.Text;target=LocalTranslator.Target(source);RunTranslation();
         }catch(OperationCanceledException){}catch(Exception ex){if(!token.IsCancellationRequested)Display("取词失败："+ex.Message);}
-    }
-    async void RunTranslation(){
-        if(source==null)return;Cancel();current=new CancellationTokenSource();var token=current.Token;
-        answer=null;Display("翻译中…");SetSpinner(true);
-        try{
-            var translated=useArgos ? await argos.Translate(source,target,token) : await translator.Translate(source,target,s=>{if(!token.IsCancellationRequested)Display(s);},token);
-            if(token.IsCancellationRequested)return;answer=translated;Display(answer);
-        }catch(Exception ex){if(!token.IsCancellationRequested){Display("翻译失败。"+ex.Message);retry.Visibility=Visibility.Visible;configure.Visibility=Visibility.Visible;}}
     }
     Button Action(string label,Action click){var b=new Button{Content=label};b.Click+=(s,e)=>click();return b;}
     void BuildCard(){
@@ -379,6 +373,7 @@ partial class App : Application {
             ((Border)layout.FindName("HeaderBand")).Background=SystemColors.WindowBrush;
         }
         BindPopup(layout,row);
+        BindTranslationTools(layout);
         BindScreenshotCard(layout,row);
         BindWritingCard(layout,row);
         card.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){e.Handled=true;Dismiss();}};
