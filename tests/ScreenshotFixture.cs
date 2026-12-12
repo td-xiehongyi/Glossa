@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -13,19 +14,22 @@ using System.Windows.Media.Imaging;
 using D=System.Drawing;
 
 // Run on a real Windows desktop. Only drag inside the test's known foreground windows.
-// The translation uses the configured local engine. Do not read or overwrite the user's clipboard.
+// The default run never copies. Only -TestClipboard replaces the clipboard with sample text.
 public static class ScreenshotFixture {
     const BindingFlags F = BindingFlags.NonPublic | BindingFlags.Instance;
     const BindingFlags S = BindingFlags.NonPublic | BindingFlags.Static;
     static Application app;
     static Type type, pixels;
     static Window sample;
-    static string problem, preview, copied;
-    static int copyCount;
+    static string problem, preview;
+    static bool testClipboard;
     static uint sequence;
     static D.Point original;
     static D.Rectangle region;
     [DllImport("user32")] static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32")] static extern IntPtr GetClipboardOwner();
+    [DllImport("user32")] static extern bool OpenClipboard(IntPtr window);
+    [DllImport("user32")] static extern bool CloseClipboard();
     [DllImport("user32")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32")] static extern IntPtr WindowFromPhysicalPoint(D.Point p);
     [DllImport("user32")] static extern bool SetPhysicalCursorPos(int x,int y);
@@ -48,6 +52,66 @@ public static class ScreenshotFixture {
             if(sw.ElapsedMilliseconds>timeout)throw new Exception("Timeout: "+why);
             await Task.Delay(30);
         }
+    }
+    // A second thread holds the clipboard without touching its contents.
+    sealed class BusyClipboard : IDisposable {
+        readonly ManualResetEvent acquired=new ManualResetEvent(false), release=new ManualResetEvent(false);
+        readonly Thread thread;
+        bool opened;
+        public BusyClipboard() {
+            thread=new Thread(()=>{
+                opened=OpenClipboard(IntPtr.Zero);
+                acquired.Set();
+                if(!opened)return;
+                try {release.WaitOne(5000);} finally {CloseClipboard();}
+            });
+            thread.IsBackground=true;
+            thread.Start();
+            if(!acquired.WaitOne(1500) || !opened){Dispose();throw new Exception("cannot create test clipboard contention");}
+        }
+        public void Dispose(){
+            release.Set();thread.Join();acquired.Dispose();release.Dispose();
+        }
+    }
+    static string Label(string name){return (string)((Button)Field(name)).Content;}
+    static async Task CheckPaste(string button,string expected){
+        await Wait(()=>Label(button)=="已复制","copy feedback on "+button,3500);
+        uint after=GetClipboardSequenceNumber();
+        Check(sequence!=after && GetClipboardOwner()==((HwndSource)Field("sink")).Handle,"clipboard is not owned by this test");
+        using(var editor=new System.Windows.Forms.TextBox {Multiline=true}){
+            editor.CreateControl();
+            editor.Paste();
+            Check(editor.Text==expected.Replace("\r\n","\n").Replace("\n","\r\n"),"pasted text mismatch on "+button);
+        }
+        Check(GetClipboardSequenceNumber()==after,"unexpected clipboard change during paste");
+        sequence=after;
+    }
+    static async Task CheckCopyActions(string source,string answer){
+        Tap("copySource");await CheckPaste("copySource",source);
+        Tap("copy");await CheckPaste("copy",answer);
+        Check(Label("copySource")=="复制原文","old success marker survived the next click");
+        Console.WriteLine("PASS real paste of recognized source and translated answer");
+        using(new BusyClipboard()){
+            var elapsed=Stopwatch.StartNew();
+            Tap("copySource");
+            Check(elapsed.ElapsedMilliseconds<300 && Label("copySource")=="重试中…","clipboard busy blocked the UI");
+            await Task.Delay(260);
+        }
+        await CheckPaste("copySource",source);
+        using(new BusyClipboard()){
+            Tap("copySource");Tap("copy");
+            await Task.Delay(130);
+        }
+        await CheckPaste("copy",answer);
+        await Task.Delay(300);
+        Check(sequence==GetClipboardSequenceNumber(),"stale copy overwrote newer click");
+        using(new BusyClipboard()){
+            Tap("copySource");
+            await Wait(()=>Label("copySource")=="剪贴板忙","bounded retry",4000);
+        }
+        Check(sequence==GetClipboardSequenceNumber(),"busy clipboard unexpectedly changed");
+        Tap("copySource");await CheckPaste("copySource",source);
+        Console.WriteLine("PASS temporary lock, last click wins, timeout, manual retry");
     }
     static async Task<Window> Begin(bool useKey) {
         sample.Activate();
@@ -151,16 +215,14 @@ public static class ScreenshotFixture {
         Check(source==text.Text && answer!=null && answer.Contains("图书馆"),"screen OCR or translation mismatch");
         Check(card.IsVisible && !Bounds(card).IntersectsWith(region),"card overlaps captured text");
         Check(!((Expander)Field("sourcePanel")).IsExpanded && ((Button)Field("copySource")).IsVisible,"source not collapsed or missing action");
-        Check(sequence==GetClipboardSequenceNumber() && copyCount==0,"clipboard changed before click");
+        Check(sequence==GetClipboardSequenceNumber(),"clipboard changed before click");
         ((Expander)Field("sourcePanel")).IsExpanded=true;
         await Task.Delay(180);
         Check(((TextBlock)Field("sourceText")).Text==source && ((TextBlock)Field("sourceText")).IsVisible,"original hidden or wrong");
         Check(!Bounds(card).IntersectsWith(region),"expanded card overlaps test region");
         RenderCard(card);
-        Tap("copySource"); Check(copyCount==1 && copied==source,"copy source");
-        Tap("copy"); Check(copyCount==2 && copied==answer,"copy answer");
-        Check(sequence==GetClipboardSequenceNumber(),"test must not write to system clipboard");
-        Console.WriteLine("PASS global shortcut, mask, size, reverse drag, only selected text, card placement, expander and both copy callbacks");
+        Console.WriteLine("PASS global shortcut, mask, size, reverse drag, only selected text, card placement and expander");
+        if(testClipboard)await CheckCopyActions(source,answer);
         Check(((Button)Field("retry")).IsVisible && (string)((Button)Field("retry")).Content=="重新翻译","retranslate action");
         var first=Field("current");
         text.Text=""; // Retranslate the recognized source, not another screenshot.
@@ -168,7 +230,14 @@ public static class ScreenshotFixture {
         await Wait(()=>Field("answer")!=null,"retranslate",60000);
         Check(Field("current")!=first && (string)Field("source")==source && (string)Field("answer")==answer,"original lost");
         Console.WriteLine("PASS retranslate without recapture");
-        Call("Dismiss");
+        if(testClipboard){
+            using(new BusyClipboard()){
+                Tap("copy");
+                Call("Dismiss");
+            }
+            await Task.Delay(180);
+            Check(sequence==GetClipboardSequenceNumber(),"dismissed copy changed clipboard");
+        } else Call("Dismiss");
         Check(card.Width==350 && ((Expander)Field("sourcePanel")).Visibility==Visibility.Collapsed &&
               ((TextBlock)Field("sourceText")).Text=="","screenshot state leaked");
         Set("source","The library will open tomorrow morning.");
@@ -178,6 +247,10 @@ public static class ScreenshotFixture {
         Check((string)((Button)Field("copy")).Content=="复制" && !((Button)Field("copySource")).IsVisible &&
               !((Button)Field("retry")).IsVisible && !((Expander)Field("sourcePanel")).IsVisible &&
               ((string)Field("answer")).Contains("图书馆"),"regular translation inherited screenshot controls");
+        if(testClipboard){
+            Tap("copy");await CheckPaste("copy",(string)Field("answer"));
+            Console.WriteLine("PASS dismissed retry cancelled, regular translation pasted");
+        }
         Call("Dismiss");
         Console.WriteLine("PASS regular translation after screenshot");
         overlay=await Begin(false);
@@ -213,6 +286,11 @@ public static class ScreenshotFixture {
         Check((string)Field("target")=="英文" && ((string)Field("source")).Contains("图书馆") &&
             ((string)Field("answer")??"").ToLowerInvariant().Contains("library"),"Chinese translation");
         Check(!((Expander)Field("sourcePanel")).IsExpanded,"expanded source leaked into new screenshot");
+        if(testClipboard) {
+            Tap("copySource");await CheckPaste("copySource",(string)Field("source"));
+            Tap("copy");await CheckPaste("copy",(string)Field("answer"));
+            Console.WriteLine("PASS collapsed Chinese source and English translation pasted");
+        }
         Console.WriteLine("PASS blank area, reselect and Chinese to English");
         Call("Dismiss");
         text.Text="The library will open tomorrow morning.";
@@ -234,15 +312,13 @@ public static class ScreenshotFixture {
         Set("components",store);
         Console.WriteLine("PASS missing OCR offers setup before capture");
     }
-    public static void Run(string exe,string output,string config) {
+    public static void Run(string exe,string output,string config,bool allowClipboard) {
         type=Assembly.LoadFrom(exe).GetType("App",true);
         pixels=type.Assembly.GetType("ScreenPixels",true);
         app=(Application)Activator.CreateInstance(type);
         original=Cursor();preview=output;
         Set("config",config);
-        Action<string> copy=value=>{copied=value;copyCount++;};
-        Set("writeClipboard",copy);
-        Check(Object.ReferenceEquals(copy,Field("writeClipboard")),"clipboard test isolation");
+        testClipboard=allowClipboard;
         app.Startup+=async (s,e)=>{
             try {await Task.Delay(250);await Scenario();}
             catch(Exception ex){problem=ex.ToString();}
@@ -254,6 +330,7 @@ public static class ScreenshotFixture {
             }
         };
         app.Run();
+        Console.WriteLine("Clipboard sequence at exit: "+GetClipboardSequenceNumber());
         if(problem!=null)throw new Exception(problem);
     }
 }

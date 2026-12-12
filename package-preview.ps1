@@ -1,7 +1,7 @@
 ﻿param(
     [Parameter(Mandatory=$true)][string]$WixBin,
     [string]$OutputDirectory=(Join-Path $PSScriptRoot 'release\screenshot-preview'),
-    [string]$ProductVersion='1.1.2'
+    [string]$ProductVersion='1.1.3'
 )
 $ErrorActionPreference='Stop'
 $wix=(Resolve-Path -LiteralPath $WixBin).Path

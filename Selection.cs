@@ -12,7 +12,7 @@ class Selection {
     [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
     [DllImport("user32")] static extern short GetAsyncKeyState(int vk);
     [DllImport("user32")] static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr info);
-    [DllImport("user32")] static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32")] internal static extern uint GetClipboardSequenceNumber();
     [DllImport("user32")] static extern IntPtr GetClipboardOwner();
     [DllImport("user32")] static extern bool OpenClipboard(IntPtr hwnd);
     [DllImport("user32")] static extern bool CloseClipboard();
@@ -24,6 +24,7 @@ class Selection {
     [DllImport("ole32")] static extern IntPtr OleDuplicateData(IntPtr source,ushort format,uint flags);
     [DllImport("gdi32")] static extern bool DeleteObject(IntPtr handle);
     [DllImport("gdi32")] static extern bool DeleteEnhMetaFile(IntPtr handle);
+    [DllImport("kernel32")] static extern IntPtr GlobalAlloc(uint flags, UIntPtr size);
     [DllImport("kernel32")] static extern IntPtr GlobalLock(IntPtr h);
     [DllImport("kernel32")] static extern bool GlobalUnlock(IntPtr h);
     [DllImport("kernel32")] static extern IntPtr GlobalFree(IntPtr h);
@@ -108,6 +109,37 @@ class Selection {
             if(emptySelection)return new Selection();
         return null;
     }
+    internal enum CopyResult { Copied, Busy, Changed, Failed }
+
+    // Publish a fully rendered Unicode string in one open/close transaction. WPF's
+    // SetDataObject(..., true) needs a second OLE flush that can lose a clipboard race.
+    internal static CopyResult TryCopyText(IntPtr owner, string text, uint sequence) {
+        const uint CF_UNICODETEXT = 13, GMEM_MOVEABLE = 2;
+        if (owner == IntPtr.Zero || String.IsNullOrEmpty(text) || text.IndexOf('\0') >= 0)
+            return CopyResult.Failed;
+        if (!OpenClipboard(owner)) return CopyResult.Busy;
+        IntPtr memory = IntPtr.Zero;
+        try {
+            // A copy in another app while we waited takes priority.
+            if (GetClipboardSequenceNumber() != sequence) return CopyResult.Changed;
+            var chars = (text.Replace("\r\n","\n").Replace('\r','\n').Replace("\n","\r\n") + "\0").ToCharArray();
+            memory = GlobalAlloc(GMEM_MOVEABLE, (UIntPtr)checked((uint)chars.Length * 2));
+            if (memory == IntPtr.Zero) return CopyResult.Failed;
+            var address = GlobalLock(memory);
+            if (address == IntPtr.Zero) return CopyResult.Failed;
+            try { Marshal.Copy(chars, 0, address, chars.Length); }
+            finally { GlobalUnlock(memory); }
+            // Don't empty the old clipboard until the entire replacement is ready.
+            if (!EmptyClipboard() || SetClipboardData(CF_UNICODETEXT, memory) == IntPtr.Zero)
+                return CopyResult.Failed;
+            memory = IntPtr.Zero; // Windows owns the allocation on success.
+            return CopyResult.Copied;
+        } finally {
+            CloseClipboard();
+            if (memory != IntPtr.Zero) GlobalFree(memory);
+        }
+    }
+
     static string ClipboardText(){
         var h=GetClipboardData(13);
         if(h==IntPtr.Zero || GlobalSize(h).ToUInt64()>8*1024*1024)return null;

@@ -30,8 +30,8 @@ partial class App {
         card.Width = isScreenshot ? 374 : 350;
         copySource.Visibility = sourcePanel.Visibility = haveText ? Visibility.Visible : Visibility.Collapsed;
         sourceText.Text = haveText ? source : "";
-        copySource.Content = "复制原文";
-        copy.Content = isScreenshot ? "复制译文" : "复制";
+        copySource.Content = CopyLabel(copySource);
+        copy.Content = CopyLabel(copy);
         retry.Content = isScreenshot && answer != null ? "重新翻译" : "重试";
         if (isScreenshot && answer != null) retry.Visibility = Visibility.Visible;
         reselect.Visibility = Visibility.Collapsed;

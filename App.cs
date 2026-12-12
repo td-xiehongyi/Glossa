@@ -384,15 +384,36 @@ partial class App : Application {
             if(style.Blur)PopupGlass.Attach(card,surface);
         }
     }
-    readonly Action<string> writeClipboard = value => Clipboard.SetDataObject(value,true);
+    int copyAttempt;
     void Copy(){ CopyText(answer,copy); }
+    string CopyLabel(Button button){
+        return button==copySource?"复制原文":isScreenshot?"复制译文":"复制";
+    }
     async void CopyText(string text, Button button){
         if(string.IsNullOrEmpty(text))return;
         var request=current;
-        try{writeClipboard(text);button.Content="已复制";}
-        catch(ExternalException){button.Content="复制失败，重试";}
+        var attempt=++copyAttempt;
+        var other=button==copy?copySource:copy;
+        other.Content=CopyLabel(other);
+        uint sequence=Selection.GetClipboardSequenceNumber();
+        var result=Selection.TryCopyText(sink.Handle,text,sequence);
+        // Yield to the UI while another app holds the clipboard. Only the most
+        // recent click on the current card may retry or change its feedback.
+        for(int i=1;result==Selection.CopyResult.Busy && i<=12;i++){
+            button.Content="重试中…";
+            await Task.Delay(Math.Min(250,i*30));
+            if(current!=request || copyAttempt!=attempt)return;
+            result=Selection.TryCopyText(sink.Handle,text,sequence);
+        }
+        if(current!=request || copyAttempt!=attempt)return;
+        switch(result){
+            case Selection.CopyResult.Copied: button.Content="已复制";break;
+            case Selection.CopyResult.Busy: button.Content="剪贴板忙";break;
+            case Selection.CopyResult.Changed: button.Content="请重新复制";break;
+            default: button.Content="复制失败";break;
+        }
         await Task.Delay(1200);
-        if(current==request)button.Content=button==copySource?"复制原文":isScreenshot?"复制译文":"复制";
+        if(current==request && copyAttempt==attempt)button.Content=CopyLabel(button);
     }
     void Display(string message){
         if(card==null)BuildCard();SetSpinner(false);body.Text=message;scroll.ScrollToTop();
