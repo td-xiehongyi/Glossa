@@ -57,7 +57,7 @@ partial class App {
             progress = (ProgressBar)shell.FindName("SetupProgress");
 
             if (welcome) {
-                intro.Text = "欢迎使用译澈。先安装基础组件，就可以在本机离线翻译。";
+                intro.Text = "欢迎使用译澈。安装基础组件后，就能在本机离线划词和截图翻译。";
                 status.Text = "也可以稍后双击托盘图标，在「翻译引擎」中继续。";
             }
             basicChoice.IsChecked = welcome || app.useArgos;
@@ -90,7 +90,10 @@ partial class App {
             var engine = (TabItem)shell.FindName("EngineTab");
             window.Loaded += (s,e) => { if (engine.IsSelected) Detect(); };
             pages.SelectionChanged += (s,e) => {
-                if (window.IsLoaded && e.Source == pages && engine.IsSelected && running == null) Detect();
+                if (window.IsLoaded && e.Source == pages && engine.IsSelected && running == null) {
+                    if (app.components.BasicReady) ShowShortcuts();
+                    Detect();
+                }
             };
         }
 
@@ -117,11 +120,22 @@ partial class App {
             progress.Visibility = cancel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
             cancel.IsEnabled = busy;
         }
+        static string Shortcut(uint modifiers, uint key) {
+            return ((modifiers & 2) != 0 ? "Ctrl + " : "") + ((modifiers & 1) != 0 ? "Alt + " : "") +
+                ((modifiers & 4) != 0 ? "Shift + " : "") + KeyName(key);
+        }
+        void ShowShortcuts() {
+            intro.Text = "选中文字后按 " + Shortcut(app.mods, app.vk) + " 翻译。" +
+                (app.actionRegistered[ScreenshotAction] ?
+                    "按 " + Shortcut(app.actionMods[ScreenshotAction], app.actionKeys[ScreenshotAction]) + " 框选截图，按 Esc 取消。" :
+                    "请在「翻译快捷键」中设置可用的截图按键。");
+        }
         void RefreshBasic() {
             var ready = app.components.BasicReady;
             install.Style = ready ? secondary : primary;
             if (ready) {
-                packInfo.Text = "已就绪  ·  英译中、中译英、简体中文与英文识别组件";
+                packInfo.Text = "已就绪  ·  可离线划词和截图翻译（简体中文、英文）";
+                ShowShortcuts();
                 install.Content = "检查组件";
                 return;
             }
@@ -250,9 +264,6 @@ partial class App {
             }
             status.Text = activate ? "中英双向试译、文字识别自检通过，基础翻译已启用。" :
                 "基础组件已就绪。保留原引擎，选中基础翻译并保存即可切换。";
-            var keys = ((app.mods & 2) != 0 ? "Ctrl + " : "") + ((app.mods & 1) != 0 ? "Alt + " : "") +
-                ((app.mods & 4) != 0 ? "Shift + " : "") + KeyName(app.vk);
-            intro.Text = "选中文字后按 " + keys + " 翻译，按 Esc 收起。可在「翻译快捷键」里更换按键。";
         }
 
         async Task PrepareModel(CancellationToken token) {

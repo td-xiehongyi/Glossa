@@ -1,7 +1,7 @@
 ﻿param(
     [Parameter(Mandatory=$true)][string]$WixBin,
-    [string]$OutputDirectory=(Join-Path $PSScriptRoot 'release\onboarding-preview'),
-    [string]$ProductVersion='1.1.1'
+    [string]$OutputDirectory=(Join-Path $PSScriptRoot 'release\screenshot-preview'),
+    [string]$ProductVersion='1.1.2'
 )
 $ErrorActionPreference='Stop'
 $wix=(Resolve-Path -LiteralPath $WixBin).Path
@@ -18,7 +18,7 @@ if($LASTEXITCODE){throw 'WiX candle failed'}
 if($LASTEXITCODE){throw 'WiX light failed'}
 Compress-Archive -LiteralPath $binary -DestinationPath "$work\Glossa.zip"
 foreach($ext in 'msi','zip'){
-    Copy-Item -LiteralPath "$work\Glossa.$ext" -Destination "$destination\Glossa-Setup-Preview.$ext"
+    Copy-Item -LiteralPath "$work\Glossa.$ext" -Destination "$destination\Glossa-Screenshot-Preview.$ext"
 }
 Copy-Item -LiteralPath $binary -Destination "$destination\译澈.exe"
 Get-ChildItem -LiteralPath $destination -File | Select-Object FullName,Length

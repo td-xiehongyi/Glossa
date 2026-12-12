@@ -45,7 +45,32 @@ try{
    $t.GetField('setting',$f).SetValue($app,$false)
   }
  }
- Add-Type 'using System;using System.Runtime.InteropServices;public static class HotkeyTestInput{[DllImport("user32")]public static extern void keybd_event(byte k,byte scan,uint flags,UIntPtr extra);}'
+ Add-Type -ReferencedAssemblies System.Drawing.dll -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
+public static class HotkeyTestInput {
+    [DllImport("user32")]public static extern void keybd_event(byte k,byte scan,uint flags,UIntPtr extra);
+    [DllImport("user32")]public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32")]public static extern IntPtr WindowFromPhysicalPoint(Point point);
+    [DllImport("user32")]static extern bool GetPhysicalCursorPos(out Point point);
+    [DllImport("user32")]static extern bool SetPhysicalCursorPos(int x,int y);
+    [DllImport("user32")]static extern void mouse_event(uint f,uint x,uint y,uint data,UIntPtr extra);
+    public static void ActivateSample(IntPtr window, int x, int y) {
+        Point target=new Point(x,y), before, current;
+        if(WindowFromPhysicalPoint(target)!=window || !GetPhysicalCursorPos(out before) || !SetPhysicalCursorPos(x,y))
+            throw new Exception("Settings sample obstructed");
+        try {
+            if(!GetPhysicalCursorPos(out current) || current!=target || WindowFromPhysicalPoint(current)!=window)
+                throw new Exception("Settings sample moved");
+            mouse_event(2,0,0,0,UIntPtr.Zero);
+            mouse_event(4,0,0,0,UIntPtr.Zero);
+        } finally {
+            if(GetPhysicalCursorPos(out current) && current==target)SetPhysicalCursorPos(before.X,before.Y);
+        }
+    }
+}
+'@
  if(!(SetBinding 6 6)){throw 'Ctrl+Shift+side 2 binding'}
  try{
   foreach($modifier in 17,16){[HotkeyTestInput]::keybd_event($modifier,0,0,[UIntPtr]::Zero)}
@@ -86,10 +111,27 @@ try{
    $pages.SelectedIndex=0;$w.UpdateLayout()
    if(!$panel.IsVisible -or !$keys[53].IsChecked){throw 'Lost shortcut draft'}
    $null=$w.Activate()
+   $hwnd=[Windows.Interop.WindowInteropHelper]::new($w).Handle
+   $w.Dispatcher.Invoke([Action]{},[Windows.Threading.DispatcherPriority]::ApplicationIdle)
+   if([HotkeyTestInput]::GetForegroundWindow() -ne $hwnd){
+    # Use the noninteractive key summary, never another application's window.
+    $point=$caps.PointToScreen([Windows.Point]::new(3,3))
+    $expectedPoint=[Drawing.Point]::new($point.X,$point.Y)
+    $deadline=[Diagnostics.Stopwatch]::StartNew()
+    # A WPF window may already report IsActive before its first composed frame.
+    while([HotkeyTestInput]::WindowFromPhysicalPoint($expectedPoint) -ne $hwnd -and $deadline.ElapsedMilliseconds -lt 2000){
+     Start-Sleep -Milliseconds 40
+     $w.Dispatcher.Invoke([Action]{},[Windows.Threading.DispatcherPriority]::ApplicationIdle)
+    }
+    [HotkeyTestInput]::ActivateSample($hwnd,$point.X,$point.Y)
+    Start-Sleep -Milliseconds 120
+    $w.Dispatcher.Invoke([Action]{},[Windows.Threading.DispatcherPriority]::ApplicationIdle)
+   }
    $null=$keys[53].Focus()
-   if(!$w.IsActive){throw 'Cannot focus test keyboard'}
+   if(!$w.IsActive -or [HotkeyTestInput]::GetForegroundWindow() -ne $hwnd){throw 'Cannot focus test keyboard'}
    try{
     foreach($code in 17,16,119){[HotkeyTestInput]::keybd_event($code,0,0,[UIntPtr]::Zero)}
+    Start-Sleep -Milliseconds 80
     $w.Dispatcher.Invoke([Action]{},[Windows.Threading.DispatcherPriority]::ApplicationIdle)
    }finally{foreach($code in 119,16,17){[HotkeyTestInput]::keybd_event($code,0,2,[UIntPtr]::Zero)}}
    $w.Dispatcher.Invoke([Action]{},[Windows.Threading.DispatcherPriority]::ApplicationIdle)
@@ -119,6 +161,15 @@ try{
    if($panel.FindName('Status').Text -notmatch '占用'){throw 'No binding conflict feedback'}
    Tap $keys[118];Tap $save
    if([IO.File]::ReadAllText((Join-Path $dir 'writing-replace.txt')) -ne '5,118'){throw 'Replace binding not saved'}
+   $choice.SelectedIndex=3
+   if(!$keys[74].IsChecked -or !$keys[-2].IsChecked -or !$keys[-4].IsChecked){throw 'Expected Ctrl+Shift+J'}
+   Tap $keys[-2];Tap $keys[-1];Tap $keys[117];Tap $save
+   if(Test-Path (Join-Path $dir 'screenshot.txt')){throw 'Conflicting screenshot binding saved'}
+   Tap $keys[74];Tap $save
+   if([IO.File]::ReadAllText((Join-Path $dir 'screenshot.txt')) -ne '5,74'){throw 'Screenshot binding not saved'}
+   if(SetBinding 5 74){throw 'Selection stole screenshot binding'}
+   $choice.SelectedIndex=1;Tap $keys[74];Tap $save
+   if([IO.File]::ReadAllText($writingPath) -ne '5,117'){throw 'Writing stole screenshot binding'}
    $w.Close()
   }catch{$script:failure=$_;if($w){$w.Close()}}
  })
@@ -132,7 +183,7 @@ try{
  $hook=$t.GetField('mouseHook',$f).GetValue($app)
  if($hook -ne [IntPtr]::Zero){$null=$t.GetMethod('UnhookWindowsHookEx',$st).Invoke($null,@($hook))}
  [Runtime.InteropServices.Marshal]::FreeHGlobal($data);$sink.Dispose()
- foreach($name in 'hotkey.txt','writing-preview.txt','writing-replace.txt'){
+ foreach($name in 'hotkey.txt','writing-preview.txt','writing-replace.txt','screenshot.txt'){
   $created=Join-Path $dir $name
   if([IO.File]::Exists($created)){[IO.File]::Delete($created)}
  }

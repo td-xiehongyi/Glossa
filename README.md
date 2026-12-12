@@ -1,14 +1,14 @@
 # 译澈 Glossa
 
-译澈是 Windows 上的中英划词翻译工具。阅读网页或可选中文字的 PDF 时，选中一个词或一段话，按鼠标后退侧键，译文就显示在选区旁。按 `Esc` 收起卡片，继续阅读。
+译澈是 Windows 上的中英翻译工具。能选中的文字，划词后按鼠标后退侧键。图片、扫描件或暂停的视频画面，在开发版按 `Ctrl + Shift + J` 框选。译文显示在选区旁，按 `Esc` 收起。
 
 ## 当前开发版 · 首次使用
 
-开发版支持 Windows x64，提供小型 MSI、便携 ZIP 和单文件程序。下方 GitHub v1.1.0 下载仍是旧版，暂未包含一键安装。
+开发版支持 Windows x64，提供[单文件程序](release/screenshot-preview/译澈.exe)、[便携 ZIP](release/screenshot-preview/Glossa-Screenshot-Preview.zip) 和 [MSI 安装包](release/screenshot-preview/Glossa-Screenshot-Preview.msi)。下方 GitHub v1.1.0 下载仍是旧版，暂未包含一键安装和截图翻译。
 
 1. 打开「译澈 Glossa」或解压后双击 `译澈.exe`。首次启动会打开「翻译引擎」。选「暂时跳过」后，可双击托盘图标回到设置。
 2. 点击「一键安装」。完整下载约 206 MB，请预留 650 MB。译澈会准备独立运行环境、Argos 中英双向语言包和中英文文字识别组件。无需自己安装 Python、Ollama 或运行命令。
-3. 双向试译和文字识别自检通过后，新用户会自动启用基础翻译。点击「试译」查看示例，或点「开始使用」。安装完成后可断网划词翻译。当前只安装和检查文字识别组件，尚未接入截图框选入口。
+3. 双向试译和文字识别自检通过后，新用户会自动启用基础翻译。点击「试译」查看示例，或点「开始使用」。安装完成后可断网划词和截图翻译。
 4. 选中文字，按鼠标后退侧键查看翻译，按 `Esc` 收起。没有侧键时，可在「翻译快捷键」设置 `Ctrl + Shift + F8` 等组合。
 
 ![开发版首次启动时的翻译引擎设置，示例电脑已安装 Ollama 模型](docs/first-run.png)
@@ -16,6 +16,18 @@
 **已有用户**会保留原引擎选择。不需要重新配置快捷键。旧版 Argos 仍可使用，点「补齐组件」时会校验并复用原有语言包。已安装后点「检查组件」可离线自检，失败后再点「修复组件」。
 
 **安装未完成**时可取消或重试。重试会复用已经完整下载且校验通过的文件。新组件通过自检后才启用。翻译失败时，也可以从卡片点「引擎设置」。
+
+### 截图翻译
+
+1. 打开网页图片、软件界面或暂停视频。按 `Ctrl + Shift + J` 后，拖动十字光标框住要翻译的文字。按 `Esc`、右键或再次按截图快捷键可以取消。
+2. 松开左键，译澈在选框旁显示译文。展开「识别原文」可核对文字。可分别点「复制原文」或「复制译文」。点「重新翻译」会复用已识别的文字。方向不对时点「译成英文」或「译成中文」。
+3. 按 `Esc` 或点击卡片外收起。要翻译下一处，再按一次快捷键。按键可以在「设置 → 翻译快捷键 → 截图翻译 · 框选区域」修改。
+
+<img src="docs/screenshot-translation.png" alt="截图翻译卡片展开识别原文，提供切换方向、复制译文、复制原文和重新翻译" width="374">
+
+只在松开鼠标时截取框内像素，画面不会冻结。截图在内存中交给本机文字识别组件处理，只有识别结果会送到当前选择的本地翻译引擎。译澈不保存或上传截图，不自动写入剪贴板，也不持续监视屏幕。
+
+首版面向简体中文和英文。一次最多 4,000 个识别字符、16,777,216 个像素，单边不超过 16,384 像素。多栏页面建议逐栏框选。文字模糊、背景复杂或画面受截屏限制时可能无法正确识别。
 
 ### 可选的本地模型
 
@@ -37,11 +49,15 @@ Windows x64 上使用桌面 .NET Framework 编译。下面的命令供开发者�
 .\build.ps1 -OutputPath .\Glossa.exe
 powershell.exe -NoProfile -Sta -File .\tests\Verify-Setup.ps1 -Exe .\Glossa.exe
 powershell.exe -NoProfile -Sta -File .\tests\Verify-Setup.ps1 -Exe .\Glossa.exe -Scenario Model
+powershell.exe -NoProfile -Sta -File .\tests\Verify-ScreenshotOcr.ps1 -Exe .\Glossa.exe
+powershell.exe -NoProfile -Sta -File .\tests\Verify-ScreenshotDesktop.ps1 -Exe .\Glossa.exe
 ```
 
 第一组测试验证首次引导、跳过、损坏文件和下载失败。第二组通过内存中的模拟服务验证模型下载确认、跳过、中断与重试。要复测完整离线安装，给 `Verify-Setup.ps1` 传入 `-Packages` 目录，放入清单中除 Ollama 外的 10 个文件，文件名使用小写 SHA-256，不加扩展名。用 `-Scenario FirstRun`、`ExistingOllama` 和 `Recovery` 分别验证首次自动启用、原配置保留和安装恢复。
 
-制作本地测试包可运行 `.\package-preview.ps1 -WixBin <WiX 3.14 工具目录>`。输出在 `release\onboarding-preview`。MSI 使用 1.1.1 作为升级测试版本号，沿用 v1.1.0 的按用户安装目录与升级标识。
+截图测试需要已安装的基础组件。`Verify-ScreenshotOcr.ps1` 在内存中生成中英文样例并检查坐标换算。`Verify-ScreenshotDesktop.ps1` 需要可交互桌面和空闲的默认快捷键。它会临时移动鼠标，在专用测试窗口中框选文字，检查双向翻译、展开、两个复制按钮的回调、取消和重试，保留系统剪贴板。测试时请勿操作鼠标键盘。若已有正在运行的 Ollama 和 qwen2.5:7b，可增加 `-Engine ollama` 验证该引擎。
+
+制作本地测试包可运行 `.\package-preview.ps1 -WixBin <WiX 3.14 工具目录>`。输出在 `release\screenshot-preview`。MSI 使用 1.1.2 作为升级测试版本号，沿用 v1.1.0 的按用户安装目录与升级标识。
 
 </details>
 
@@ -98,7 +114,7 @@ ollama pull qwen2.5:7b
 
 - **中英互译。** 含汉字的选区默认译成英文，纯英文默认译成中文。点卡片上的「译成英文」或「译成中文」可以换方向。
 - **复制译文。** 点「复制」可将结果粘贴到笔记里。按 `Esc` 或点卡片外可收起。
-- **翻译 PDF。** 先选中可复制的正文，长文按段选择，每次最多 4,000 个字符。扫描页需先做文字识别。
+- **翻译 PDF。** 先选中可复制的正文，长文按段选择，每次最多 4,000 个字符。开发版可对扫描页直接框选翻译。
 - **调整卡片。** 在「设置 → 玻璃外观」中调整颜色、透明度和模糊程度。
 
 ## 版本更新
@@ -113,6 +129,8 @@ ollama pull qwen2.5:7b
 | Argos 未就绪 | 开发版打开「翻译引擎」并点「一键安装」「补齐组件」或「检查组件」。v1.1.0 请参照旧版安装步骤。 |
 | 提示本地 Ollama 翻译失败 | 在开发版「翻译引擎」中重新检测或启动服务，确认已有 `qwen2.5:7b`。只安装了语言包时，请在设置中选择 Argos 并保存。 |
 | 提示「未获取到选中文字」 | 确认选区是可复制的正文。在 WPS PDF 中可以先双击选中一个单词，再按翻译键。 |
+| 截图提示缺少文字识别组件 | 点卡片里的「引擎设置」，选择「一键安装」或「补齐组件」。原来的引擎选择会保留。 |
+| 未识别到清晰文字 | 放大文字，排除图标和无关背景，点击「重新框选」。对视频请先暂停。 |
 | 快捷键没有反应 | 确认译澈正在通知区域运行。如果组合键已被占用，可在设置中换一组并保存。 |
 
 离线语言包来自 [Argos Translate 官方语言包目录](https://github.com/argosopentech/argospm-index)，本机推理使用 [CTranslate2](https://github.com/OpenNMT/CTranslate2) 和 [SentencePiece](https://github.com/google/sentencepiece)。

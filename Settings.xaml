@@ -103,7 +103,7 @@
          <Button x:Name="InstallBasic" Style="{StaticResource InstallButton}" Content="一键安装" MinWidth="108"/>
          <RadioButton x:Name="ArgosChoice" GroupName="Engine" Content="基础翻译 · Argos" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </DockPanel>
-        <TextBlock Style="{StaticResource Detail}" Text="中英双向离线翻译和文字识别组件，无需自行安装 Python。"/>
+        <TextBlock Style="{StaticResource Detail}" Text="中英双向划词和截图翻译，无需自行安装 Python。"/>
         <TextBlock x:Name="PackStatus" Style="{StaticResource Detail}"/>
         <Border Style="{StaticResource Rule}"/>
         <DockPanel LastChildFill="True">

@@ -31,8 +31,9 @@
    <ComboBoxItem Content="划词翻译"/>
    <ComboBoxItem Content="写作 · 开关英文预览"/>
    <ComboBoxItem Content="写作 · 替换当前句"/>
+   <ComboBoxItem Content="截图翻译 · 框选区域"/>
   </ComboBox>
-  <TextBlock Text="点击键帽，或直接按下键盘组合。鼠标侧键也可以在此窗口录入。" TextWrapping="Wrap" Margin="0,0,0,12"/>
+  <TextBlock Text="点击键帽，或直接按下键盘组合。划词翻译还可使用鼠标侧键。" TextWrapping="Wrap" Margin="0,0,0,12"/>
   <GroupBox Header="当前选择"><WrapPanel x:Name="SelectionCaps" Margin="8,4,8,8"/></GroupBox>
   <GroupBox Header="键盘与鼠标" Margin="0,12,0,0">
    <Viewbox StretchDirection="DownOnly" Stretch="Uniform" HorizontalAlignment="Center" Margin="6">

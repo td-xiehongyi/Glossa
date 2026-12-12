@@ -75,16 +75,22 @@ sealed class ArgosTranslator : IDisposable {
             for (int y = 0; y < height; y++)
                 for (int x = 0; x < width; x++) pixels[y * width + x] = image.GetPixel(x, y).R;
         }
-        return Request(new {ocrTest = Convert.ToBase64String(pixels), width, height}, token);
+        return Recognize(pixels, width, height, token);
     }
 
-    async Task<string> Request(object request, CancellationToken token) {
+    internal Task<string> Recognize(byte[] pixels, int width, int height, CancellationToken token) {
+        if (width < 1 || height < 1 || pixels == null || (long)width * height != pixels.Length || pixels.Length > 16777216)
+            throw new ArgumentException("框选区域无效或过大，请重新框选。");
+        return Request(new {ocr = true, width, height}, token, pixels);
+    }
+
+    async Task<string> Request(object request, CancellationToken token, byte[] pixels = null) {
         await gate.WaitAsync(token).ConfigureAwait(false);
         try {
             token.ThrowIfCancellationRequested();
             var process = GetWorker();
             using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token)) {
-                timeout.CancelAfter(TimeSpan.FromMinutes(3));
+                timeout.CancelAfter(pixels == null ? TimeSpan.FromMinutes(3) : TimeSpan.FromSeconds(30));
                 using (timeout.Token.Register(() => Stop(process))) {
                     try {
                         var json = new JavaScriptSerializer();
@@ -92,6 +98,8 @@ sealed class ArgosTranslator : IDisposable {
                         var bytes = Encoding.UTF8.GetBytes(line);
                         var input = process.StandardInput.BaseStream;
                         await input.WriteAsync(bytes, 0, bytes.Length, timeout.Token).ConfigureAwait(false);
+                        if (pixels != null)
+                            await input.WriteAsync(pixels, 0, pixels.Length, timeout.Token).ConfigureAwait(false);
                         await input.FlushAsync(timeout.Token).ConfigureAwait(false);
                         var reply = await process.StandardOutput.ReadLineAsync().ConfigureAwait(false);
                         if (reply == null) throw new IOException("Argos 进程已退出，请检查运行环境后重试。");
@@ -105,7 +113,8 @@ sealed class ArgosTranslator : IDisposable {
                             }
                         }
                         token.ThrowIfCancellationRequested();
-                        if (timeout.IsCancellationRequested) throw new TimeoutException("Argos 翻译超时，请缩短选区后重试。");
+                        if (timeout.IsCancellationRequested) throw new TimeoutException(pixels == null ?
+                            "Argos 翻译超时，请缩短选区后重试。" : "文字识别超时，请缩小框选区域。");
                     }
                 }
             }

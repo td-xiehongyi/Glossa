@@ -1,6 +1,5 @@
 using System;
 using System.Diagnostics;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,40 +16,6 @@ partial class App {
     delegate void ForegroundChange(IntPtr hook,uint evt,IntPtr hwnd,int obj,int child,uint thread,uint time);
     [DllImport("user32")] static extern IntPtr SetWinEventHook(uint first,uint last,IntPtr module,ForegroundChange callback,uint pid,uint thread,uint flags);
     [DllImport("user32")] static extern bool UnhookWinEvent(IntPtr hook);
-    readonly uint[] writingMods={6,6}, writingKeys={75,76};
-    readonly int[] writingIds={10,12};
-    readonly bool[] writingRegistered=new bool[2];
-    string BindingPath(int action) {
-        return action==0 ? config : Path.Combine(Path.GetDirectoryName(config),action==1?"writing-preview.txt":"writing-replace.txt");
-    }
-    void PrepareWritingKeys() {
-        for(int i=0;i<2;i++) {
-            string path=BindingPath(i+1);
-            try {
-                if(File.Exists(path)) {
-                    var fields=File.ReadAllText(path).Split(',');
-                    uint m,k;
-                    if(fields.Length==2 && uint.TryParse(fields[0],out m) && uint.TryParse(fields[1],out k) && !IsSide(k) && ValidBinding(m,k)) {
-                        writingMods[i]=m; writingKeys[i]=k;
-                    }
-                }
-            } catch(IOException) {} catch(UnauthorizedAccessException) {}
-            if(!SetWritingKey(i,writingMods[i],writingKeys[i]))
-                tray.ShowBalloonTip(2400,"译澈",i==0?"写作预览快捷键被占用，请在设置中更换。":"单句替换快捷键被占用，请在设置中更换。",System.Windows.Forms.ToolTipIcon.Info);
-        }
-    }
-    bool SetWritingKey(int i,uint m,uint k) {
-        if(IsSide(k) || !ValidBinding(m,k) || (mods==m && vk==k)) return false;
-        int other=1-i;
-        if(writingRegistered[other] && writingKeys[other]==k && writingMods[other]==m) return false;
-        if(writingRegistered[i] && writingMods[i]==m && writingKeys[i]==k) return true;
-        int id=writingIds[i];
-        int next=writingRegistered[i] ? (id%2==0?id+1:id-1) : id;
-        if(!RegisterHotKey(sink.Handle,next,m|0x4000,k)) return false;
-        if(writingRegistered[i]) UnregisterHotKey(sink.Handle,id);
-        writingRegistered[i]=true; writingIds[i]=next; writingKeys[i]=k; writingMods[i]=m;
-        return true;
-    }
     sealed class WritingSession {
         internal DraftEditor Editor;
         internal IntPtr ForegroundHook;

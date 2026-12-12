@@ -56,7 +56,7 @@ partial class App : Application {
         mouseFn=Mouse;keyFn=Keyboard;
         UpdateMouse();
         if(!IsSide(vk))keyboardRegistered=RegisterHotKey(sink.Handle,hotkeyId,mods|0x4000,vk);
-        PrepareWritingKeys();
+        PrepareActionKeys();
         if(IsSide(vk) ? mouseHook==IntPtr.Zero : !keyboardRegistered)MessageBox.Show("无法启用翻译快捷键，请在托盘菜单中修改。","Glossa");
     }
     static bool IsSide(uint k){return k==5 || k==6;}
@@ -70,7 +70,7 @@ partial class App : Application {
     }
     bool ActivateBinding(uint m,uint k){
         if(!ValidBinding(m,k))return false;
-        for(int i=0;i<2;i++) if(writingRegistered[i] && writingMods[i]==m && writingKeys[i]==k)return false;
+        for(int i=0;i<actionKeys.Length;i++) if(actionRegistered[i] && actionMods[i]==m && actionKeys[i]==k)return false;
         if(IsSide(k)){
             if(mouseHook==IntPtr.Zero)mouseHook=SetWindowsHookEx(14,mouseFn,GetModuleHandle(null),0);
             if(mouseHook==IntPtr.Zero)return false;
@@ -86,6 +86,45 @@ partial class App : Application {
         mods=m;vk=k;UpdateMouse();
         return true;
     }
+    // BindingChoice lists selection first, followed by these keyboard-only actions.
+    const int PreviewAction = 0, ReplaceAction = 1, ScreenshotAction = 2;
+    static readonly string[] actionFiles = {"writing-preview.txt", "writing-replace.txt", "screenshot.txt"};
+    static readonly string[] actionLabels = {"写作预览", "单句替换", "截图翻译"};
+    readonly uint[] actionMods={6,6,6}, actionKeys={'K','L','J'};
+    readonly int[] actionIds={10,12,14};
+    readonly bool[] actionRegistered=new bool[actionFiles.Length];
+    string BindingPath(int action) {
+        return action==0 ? config : Path.Combine(Path.GetDirectoryName(config),actionFiles[action-1]);
+    }
+    void PrepareActionKeys() {
+        for(int i=0;i<actionKeys.Length;i++) {
+            string path=BindingPath(i+1);
+            try {
+                if(File.Exists(path)) {
+                    var fields=File.ReadAllText(path).Split(',');
+                    uint m,k;
+                    if(fields.Length==2 && uint.TryParse(fields[0],out m) && uint.TryParse(fields[1],out k) && !IsSide(k) && ValidBinding(m,k)) {
+                        actionMods[i]=m; actionKeys[i]=k;
+                    }
+                }
+            } catch(IOException) {} catch(UnauthorizedAccessException) {}
+            if(!SetActionKey(i,actionMods[i],actionKeys[i]))
+                tray.ShowBalloonTip(2400,"译澈",actionLabels[i]+"快捷键被占用，请在设置中更换。",F.ToolTipIcon.Info);
+        }
+    }
+    bool SetActionKey(int i,uint m,uint k) {
+        if(IsSide(k) || !ValidBinding(m,k) || (mods==m && vk==k)) return false;
+        for(int other=0;other<actionKeys.Length;other++)
+            if(other!=i && actionRegistered[other] && actionKeys[other]==k && actionMods[other]==m) return false;
+        if(actionRegistered[i] && actionMods[i]==m && actionKeys[i]==k) return true;
+        int id=actionIds[i];
+        int next=actionRegistered[i] ? (id%2==0?id+1:id-1) : id;
+        if(!RegisterHotKey(sink.Handle,next,m|0x4000,k)) return false;
+        if(actionRegistered[i]) UnregisterHotKey(sink.Handle,id);
+        actionRegistered[i]=true; actionIds[i]=next; actionKeys[i]=k; actionMods[i]=m;
+        return true;
+    }
+
     Window settingsWindow;
     void ShowSettings(){ ShowSettingsPage(false); }
     void ShowSettingsPage(bool showEngine){
@@ -162,7 +201,7 @@ partial class App : Application {
         refresh(0);
         bindingChoice.SelectionChanged+=(s,e)=>{
             action=bindingChoice.SelectedIndex;
-            m=action==0?mods:writingMods[action-1]; k=action==0?vk:writingKeys[action-1];
+            m=action==0?mods:actionMods[action-1]; k=action==0?vk:actionKeys[action-1];
             refresh(0);
         };
         Action<uint,uint> record=(flags,main)=>{m=flags;k=main;refresh(0);};
@@ -187,7 +226,7 @@ partial class App : Application {
             if(side!=0 && flags<8){e.Handled=true;record(flags,side);}
         };
         save.Click+=(s,e)=>{
-            if(!(action==0?ActivateBinding(m,k):SetWritingKey(action-1,m,k))){status.Text="组合被占用或无法启用，请换一个。";status.Visibility=Visibility.Visible;return;}
+            if(!(action==0?ActivateBinding(m,k):SetActionKey(action-1,m,k))){status.Text="组合被占用或无法启用，请换一个。";status.Visibility=Visibility.Visible;return;}
             try{
                 Directory.CreateDirectory(Path.GetDirectoryName(config));
                 var path=BindingPath(action);var temp=path+".tmp";File.WriteAllText(temp,m+","+k);
@@ -220,10 +259,12 @@ partial class App : Application {
         if(number==hotkeyId && keyboardRegistered){
             if(!setting) BeginSelection(); else if(recordCurrentHotkey!=null)recordCurrentHotkey(mods,vk);
         } else if(number==2) Dismiss();
-        else for(int i=0;i<2;i++){
-            if(!writingRegistered[i] || number!=writingIds[i])continue;
-            if(setting){if(recordCurrentHotkey!=null)recordCurrentHotkey(writingMods[i],writingKeys[i]);}
-            else if(i==0)ToggleWriting(); else ReplaceWriting();
+        else for(int i=0;i<actionKeys.Length;i++){
+            if(!actionRegistered[i] || number!=actionIds[i])continue;
+            if(setting){if(recordCurrentHotkey!=null)recordCurrentHotkey(actionMods[i],actionKeys[i]);}
+            else if(i==ScreenshotAction)BeginScreenshot();
+            else if(i==PreviewAction)ToggleWriting();
+            else if(i==ReplaceAction)ReplaceWriting();
         }
         return IntPtr.Zero;
     }
@@ -251,13 +292,23 @@ partial class App : Application {
                 var hit=GetAncestor(WindowFromPoint(point),2);
                 bool onCard=card!=null && card.IsVisible && hit==new WindowInteropHelper(card).Handle;
                 if(!onCard && (hit!=writing.Editor.Window || !writing.Bounds.Contains(point.X,point.Y))) Dismiss();
-            } else if(card!=null && card.IsVisible){WinRect r;int x=Marshal.ReadInt32(d),y=Marshal.ReadInt32(d,4);
-                if(GetWindowRect(new WindowInteropHelper(card).Handle,out r) && (x<r.left || x>=r.right || y<r.top || y>=r.bottom))Dismiss();}
+            } else if(card!=null && card.IsVisible){
+                int x=Marshal.ReadInt32(d),y=Marshal.ReadInt32(d,4);
+                var hwnd=new WindowInteropHelper(card).Handle;
+                if(isScreenshot){
+                    // The low-level mouse hook and the screenshot use physical screen pixels.
+                    try { if(!ScreenPixels.CardRectangle(hwnd).Contains(x,y))Dismiss(); }
+                    catch(System.ComponentModel.Win32Exception) { }
+                } else {
+                    WinRect r;
+                    if(GetWindowRect(hwnd,out r) && (x<r.left || x>=r.right || y<r.top || y>=r.bottom))Dismiss();
+                }
+            }
         }return CallNextHookEx(IntPtr.Zero,code,m,d);
     }
     void UpdateMouse(){if(IsSide(vk) || copying || card!=null&&card.IsVisible){if(mouseHook==IntPtr.Zero)mouseHook=SetWindowsHookEx(14,mouseFn,GetModuleHandle(null),0);}else if(mouseHook!=IntPtr.Zero){UnhookWindowsHookEx(mouseHook);mouseHook=IntPtr.Zero;}}
     void Cancel(){if(current!=null){current.Cancel();current.Dispose();current=null;}}
-    void Dismiss(){EndWriting();Cancel();source=answer=null;SetSpinner(false);if(card!=null){card.Hide();body.Text="";}UnregisterHotKey(sink.Handle,2);UpdateMouse();}
+    void Dismiss(){EndWriting();Cancel();ClearScreenshot();source=answer=null;SetSpinner(false);if(card!=null){card.Hide();body.Text="";}UnregisterHotKey(sink.Handle,2);UpdateMouse();}
     async void BeginSelection(){
         var original=Selection.GetForegroundWindow();Dismiss();
         var cursor=F.Cursor.Position;anchor=new Point(cursor.X,cursor.Y+12);
@@ -321,7 +372,9 @@ partial class App : Application {
         retry=Action("重试",RunTranslation);copy=Action("复制",Copy);
         configure=Action("引擎设置",()=>ShowSettingsPage(true));
         configure.Visibility=Visibility.Collapsed;
-        row.Children.Add(language);row.Children.Add(copy);row.Children.Add(retry);row.Children.Add(configure);
+        row.Children.Add(language);row.Children.Add(copy);
+        BindScreenshotCard(layout,row);
+        row.Children.Add(retry);row.Children.Add(configure);
         card.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){e.Handled=true;Dismiss();}};
         card.SizeChanged+=(s,e)=>Place();
         if(!SystemParameters.HighContrast){
@@ -331,16 +384,26 @@ partial class App : Application {
             if(style.Blur)PopupGlass.Attach(card,surface);
         }
     }
-    async void Copy(){if(answer==null)return;var text=answer;var request=current;try{Clipboard.SetDataObject(text,true);copy.Content="已复制";}catch(ExternalException){copy.Content="复制失败，重试";return;}
-        await Task.Delay(1200);if(current==request)copy.Content="复制";}
+    readonly Action<string> writeClipboard = value => Clipboard.SetDataObject(value,true);
+    void Copy(){ CopyText(answer,copy); }
+    async void CopyText(string text, Button button){
+        if(string.IsNullOrEmpty(text))return;
+        var request=current;
+        try{writeClipboard(text);button.Content="已复制";}
+        catch(ExternalException){button.Content="复制失败，重试";}
+        await Task.Delay(1200);
+        if(current==request)button.Content=button==copySource?"复制原文":isScreenshot?"复制译文":"复制";
+    }
     void Display(string message){
         if(card==null)BuildCard();SetSpinner(false);body.Text=message;scroll.ScrollToTop();
         language.Content=target=="英文"?"译成中文":"译成英文";language.Visibility=source==null?Visibility.Collapsed:Visibility.Visible;
         retry.Visibility=configure.Visibility=Visibility.Collapsed;copy.Visibility=answer==null?Visibility.Collapsed:Visibility.Visible;copy.Content="复制";
+        RefreshScreenshotCard();
         if(!card.IsVisible){card.Show();RegisterHotKey(sink.Handle,2,0x4000,27);UpdateMouse();}card.UpdateLayout();Place();
     }
     void Place(){if(card==null || !card.IsVisible)return;var src=PresentationSource.FromVisual(card);if(src==null || src.CompositionTarget==null)return;
         if(writing!=null){PlaceWriting(writing,src.CompositionTarget.TransformFromDevice);return;}
+        if(!screenshotBounds.IsEmpty && PlaceScreenshot())return;
         var area=F.Screen.FromPoint(new System.Drawing.Point((int)anchor.X,(int)anchor.Y)).WorkingArea;
         var transform=src.CompositionTarget.TransformFromDevice;
         var p=transform.Transform(anchor);var a=transform.Transform(new Point(area.Left,area.Top));var z=transform.Transform(new Point(area.Right,area.Bottom));
@@ -353,6 +416,6 @@ partial class App : Application {
         tip.RenderTransform=flip?new ScaleTransform(1,-1):Transform.Identity;
         tip.Margin=new Thickness(Math.Max(12,Math.Min(p.X-card.Left-13,card.ActualWidth-38)),0,0,0);
     }
-    protected override void OnExit(ExitEventArgs e){Dismiss();if(mouseHook!=IntPtr.Zero)UnhookWindowsHookEx(mouseHook);if(tray!=null){tray.Visible=false;tray.ContextMenuStrip.Dispose();tray.Dispose();}UnregisterHotKey(sink.Handle,hotkeyId);for(int i=0;i<2;i++)if(writingRegistered[i])UnregisterHotKey(sink.Handle,writingIds[i]);argos.Dispose();translator.Dispose();sink.Dispose();base.OnExit(e);}
+    protected override void OnExit(ExitEventArgs e){Dismiss();if(mouseHook!=IntPtr.Zero)UnhookWindowsHookEx(mouseHook);if(tray!=null){tray.Visible=false;tray.ContextMenuStrip.Dispose();tray.Dispose();}UnregisterHotKey(sink.Handle,hotkeyId);for(int i=0;i<actionKeys.Length;i++)if(actionRegistered[i])UnregisterHotKey(sink.Handle,actionIds[i]);argos.Dispose();translator.Dispose();sink.Dispose();base.OnExit(e);}
 }
 
