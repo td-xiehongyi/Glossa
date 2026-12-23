@@ -163,7 +163,11 @@ partial class App {
                     suggestion=await translator.Proofread(input,token);
                 } else {
                     ShowWriting(s,"正在翻译当前句…",busy:true);
-                    string result=useArgos ? await argos.Translate(input,"英文",token) : await translator.Translate(input,"英文",msg=>{},token);
+                    string path=GlossaryPath;
+                    var termRequest=await Task.Run(()=>new TermTranslation(input,"英文",path,null),token);
+                    token.ThrowIfCancellationRequested();
+                    string result=termRequest.Exact!=null ? termRequest.Exact :
+                        useArgos ? await termRequest.Basic(argos,token) : await termRequest.Enhanced(translator,null,msg=>{},token);
                     result=result.Trim();
                     if(!DraftSentence.ValidReplacement(result))
                         throw new InvalidOperationException("引擎没有返回可替换的单句译文。");

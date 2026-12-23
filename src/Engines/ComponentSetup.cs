@@ -209,6 +209,68 @@ internal sealed class ComponentSetup {
         try { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
         catch (IOException) {} catch (UnauthorizedAccessException) {}
     }
+    internal sealed class StorageInfo {
+        internal long ActiveBytes, UnusedBasicBytes, LegacyArgosBytes, CacheBytes;
+        internal long ReclaimableBytes { get { return UnusedBasicBytes + LegacyArgosBytes + CacheBytes; } }
+    }
+    string ActiveGenerationId() {
+        Guid id;
+        if (Guid.TryParseExact(AtomicFile.ReadSetting(activeFile).Trim(), "N", out id)) {
+            string name = id.ToString("N");
+            if (File.Exists(Path.Combine(Home, "basic", name, "runtime", "python.exe"))) return name;
+        }
+        return null;
+    }
+    static long DirectoryBytes(string path) {
+        if (!Directory.Exists(path)) return 0;
+        long total = 0;
+        try {
+            foreach (var file in Directory.GetFiles(path, "*", SearchOption.AllDirectories)) {
+                try { total += new FileInfo(file).Length; }
+                catch (IOException) {} catch (UnauthorizedAccessException) {}
+            }
+        } catch (IOException) {} catch (UnauthorizedAccessException) {}
+        return total;
+    }
+    internal StorageInfo InspectStorage() {
+        var info = new StorageInfo();
+        string activeId = ActiveGenerationId();
+        var basicDir = Path.Combine(Home, "basic");
+        if (Directory.Exists(basicDir)) {
+            foreach (var dir in Directory.GetDirectories(basicDir)) {
+                long bytes = DirectoryBytes(dir);
+                if (activeId != null && String.Equals(Path.GetFileName(dir), activeId, StringComparison.OrdinalIgnoreCase))
+                    info.ActiveBytes += bytes;
+                else info.UnusedBasicBytes += bytes;
+            }
+        }
+        var legacyDir = Path.Combine(Home, "argos");
+        long legacyBytes = DirectoryBytes(legacyDir);
+        if (activeId != null && BasicReady) info.LegacyArgosBytes = legacyBytes;
+        else info.ActiveBytes += legacyBytes;
+        info.CacheBytes = DirectoryBytes(cache);
+        return info;
+    }
+    internal long CleanReclaimable() {
+        long before = InspectStorage().ReclaimableBytes;
+        string activeId = ActiveGenerationId();
+        if (activeId != null) CleanUnusedGenerations(activeId);
+        if (Directory.Exists(cache)) {
+            foreach (var file in Directory.GetFiles(cache)) {
+                try { File.Delete(file); }
+                catch (IOException) {} catch (UnauthorizedAccessException) {}
+            }
+        }
+        if (activeId != null && BasicReady) {
+            var legacyDir = Path.Combine(Home, "argos");
+            if (Directory.Exists(legacyDir)) {
+                try { Directory.Delete(legacyDir, true); }
+                catch (IOException) {} catch (UnauthorizedAccessException) {}
+            }
+        }
+        long after = InspectStorage().ReclaimableBytes;
+        return Math.Max(0, before - after);
+    }
     internal void CleanUnusedGenerations(string activeId) {
         var parent = Path.Combine(Home, "basic");
         if (!Directory.Exists(parent)) return;

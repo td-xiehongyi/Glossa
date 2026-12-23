@@ -62,6 +62,119 @@ public static class Glossary {
         } catch (Exception ex) { throw new IOException("保存失败，请检查文件权限、词库大小和磁盘空间。", ex); }
     }
 
+    internal static bool CanSavePair(string english, string chinese) {
+        try { Field(english, true); Field(chinese, false); return true; }
+        catch (InvalidDataException) { return false; }
+    }
+
+    internal static bool Upsert(string path, string english, string chinese) {
+        string en = Field(english, true), zh = Field(chinese, false);
+        var items = Load(path);
+        int index = items.FindIndex(x => String.Equals(x.English, en, StringComparison.OrdinalIgnoreCase));
+        if (index >= 0) {
+            items[index] = new GlossaryEntry { English = en, Chinese = zh };
+            SaveEntries(path, items);
+            return false;
+        }
+        items.Add(new GlossaryEntry { English = en, Chinese = zh });
+        SaveEntries(path, items);
+        return true;
+    }
+
+    static List<string> SplitCsvLine(string line) {
+        var fields = new List<string>();
+        var current = new StringBuilder();
+        bool quoted = false;
+        for (int i = 0; i < line.Length; i++) {
+            char c = line[i];
+            if (quoted) {
+                if (c == '"') {
+                    if (i + 1 < line.Length && line[i + 1] == '"') { current.Append('"'); i++; }
+                    else quoted = false;
+                } else current.Append(c);
+            } else {
+                if (c == ',' || c == '\t') { fields.Add(current.ToString()); current.Clear(); }
+                else if (c == '"' && current.Length == 0) quoted = true;
+                else current.Append(c);
+            }
+        }
+        if (quoted) throw new InvalidDataException("CSV 引号未闭合。");
+        fields.Add(current.ToString());
+        return fields;
+    }
+
+    static bool IsHeaderRow(string first, string second) {
+        string a = (first ?? "").Trim().ToLowerInvariant();
+        string b = (second ?? "").Trim().ToLowerInvariant();
+        return (a == "english" || a == "en" || a == "term" || a == "英文" || a == "英文术语")
+            && (b == "chinese" || b == "zh" || b == "translation" || b == "中文" || b == "中文译法");
+    }
+
+    internal static List<GlossaryEntry> ParseImportFile(string filePath) {
+        string text;
+        try { text = File.ReadAllText(filePath, new UTF8Encoding(false, true)); }
+        catch (Exception ex) { throw new IOException("无法读取导入文件，请确认文件为 UTF-8 编码。", ex); }
+        text = text.TrimStart('\uFEFF').Trim();
+        if (text.Length == 0) throw new InvalidDataException("导入文件为空。");
+        if (text[0] == '[' || filePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) {
+            try { return Validate(new JavaScriptSerializer().Deserialize<List<GlossaryEntry>>(text)); }
+            catch (InvalidDataException) { throw; }
+            catch (Exception ex) { throw new InvalidDataException("JSON 术语格式有误，应为包含 English 与 Chinese 字段的数组。", ex); }
+        }
+        var parsed = new List<GlossaryEntry>();
+        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        bool firstNonEmpty = true;
+        for (int i = 0; i < lines.Length; i++) {
+            string raw = lines[i].Trim();
+            if (raw.Length == 0) continue;
+            var cols = SplitCsvLine(raw);
+            if (cols.Count < 2) throw new InvalidDataException("第 " + (i + 1) + " 行缺少英文或中文列。");
+            if (firstNonEmpty && IsHeaderRow(cols[0], cols[1])) { firstNonEmpty = false; continue; }
+            firstNonEmpty = false;
+            parsed.Add(new GlossaryEntry { English = cols[0], Chinese = cols[1] });
+        }
+        if (parsed.Count == 0) throw new InvalidDataException("文件中没有可导入的术语行。");
+        return Validate(parsed);
+    }
+
+    internal static List<GlossaryEntry> MergeEntries(IEnumerable<GlossaryEntry> existing, IEnumerable<GlossaryEntry> imported,
+        out int added, out int updated) {
+        var result = existing == null ? new List<GlossaryEntry>() : new List<GlossaryEntry>(existing);
+        added = 0; updated = 0;
+        foreach (var entry in Validate(imported)) {
+            int index = result.FindIndex(x => String.Equals(x.English, entry.English, StringComparison.OrdinalIgnoreCase));
+            if (index >= 0) {
+                if (!String.Equals(result[index].Chinese, entry.Chinese, StringComparison.Ordinal) ||
+                    !String.Equals(result[index].English, entry.English, StringComparison.Ordinal)) {
+                    result[index] = entry;
+                    updated++;
+                }
+            } else {
+                result.Add(entry);
+                added++;
+            }
+        }
+        return result;
+    }
+
+    static string CsvField(string value) {
+        if (value.IndexOfAny(new[] { ',', '"', '\r', '\n' }) < 0) return value;
+        return "\"" + value.Replace("\"", "\"\"") + "\"";
+    }
+
+    internal static void ExportCsv(string filePath, IEnumerable<GlossaryEntry> entries) {
+        var items = Validate(entries);
+        var sb = new StringBuilder();
+        sb.AppendLine("English,Chinese");
+        foreach (var item in items) sb.AppendLine(CsvField(item.English) + "," + CsvField(item.Chinese));
+        AtomicFile.Write(Path.GetFullPath(filePath), temp => File.WriteAllText(temp, sb.ToString(), new UTF8Encoding(true)));
+    }
+
+    internal static void ExportJson(string filePath, IEnumerable<GlossaryEntry> entries) {
+        var items = Validate(entries);
+        AtomicFile.Save(Path.GetFullPath(filePath), new JavaScriptSerializer().Serialize(items));
+    }
+
     enum Sense { General, Abbreviation, ModelToken, SecurityToken, Thread, Attention, Inference }
     sealed class Term {
         internal readonly string En, Zh;

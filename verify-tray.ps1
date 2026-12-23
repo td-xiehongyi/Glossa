@@ -2,18 +2,28 @@
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 $t=[Reflection.Assembly]::LoadFile((Resolve-Path $Exe).Path).GetType('TrayMenu')
-$ctor=$t.GetConstructors([Reflection.BindingFlags]'Instance,NonPublic')[0]
-$menu=$ctor.Invoke(@([Action]{$script:action='settings'},[Action]{$script:action='exit'}))
+$flags=[Reflection.BindingFlags]'Instance,NonPublic'
+$ctors=$t.GetConstructors($flags)
+$fullCtor=$ctors | Where-Object { $_.GetParameters().Count -eq 6 } | Select-Object -First 1
+if(!$fullCtor){throw 'Missing full TrayMenu constructor'}
+$menu=$fullCtor.Invoke(@(
+    [Action]{$script:action='screenshot'},
+    [Action]{$script:action='glossary'},
+    [Action]{$script:action='pause'},
+    [Action]{$script:action='startup'},
+    [Action]{$script:action='settings'},
+    [Action]{$script:action='exit'}
+))
 try{
  $menu.Show([Drawing.Point]::new(100,100))
  [Windows.Forms.Application]::DoEvents()
- if(!$menu.Visible -or $menu.Items.Count -ne 2){throw 'Menu structure'}
- $menu.Items[1].Select()
+ if(!$menu.Visible -or $menu.Items.Count -ne 6){throw "Menu structure: $($menu.Items.Count)"}
+ $menu.Items[5].Select()
  if(![Windows.Forms.SystemInformation]::HighContrast){
   $img=[Drawing.Bitmap]::new($menu.Width,$menu.Height)
   try{
    $menu.DrawToBitmap($img,$menu.ClientRectangle)
-   $y=$menu.Items[1].Bounds.Top+[int]($menu.Items[1].Height/2)
+   $y=$menu.Items[5].Bounds.Top+[int]($menu.Items[5].Height/2)
    $fill=$menu.Renderer.ColorTable.MenuItemSelected.ToArgb()
    $pixels=@(0..($img.Width-1) | Where-Object {$img.GetPixel($_,$y).ToArgb() -eq $fill})
    if(!$pixels.Count){throw 'Missing highlight'}
@@ -36,11 +46,16 @@ try{
    if($Preview){$img.Save($Preview)}
   }finally{$img.Dispose()}
  }
- foreach($test in @(@(0,'设置','settings'),@(1,'退出','exit'))){
+ foreach($test in @(@(0,'截图翻译','screenshot'),@(1,'个人术语','glossary'),@(2,'暂停快捷键','pause'),@(3,'开机自启','startup'),@(4,'设置','settings'),@(5,'退出','exit'))){
   $item=$menu.Items[$test[0]]
-  if($item.Text -ne $test[1] -or !$item.Image){throw 'Missing label or icon'}
+  if($item.Text -ne $test[1] -or !$item.Image){throw "Missing label or icon for $($test[1])"}
   $item.PerformClick()
-  if($script:action -ne $test[2]){throw 'Wrong menu action'}
+  if($script:action -ne $test[2]){throw "Wrong menu action for $($test[1])"}
  }
- 'Rendered menu and verified both callbacks'
+ $refresh=$t.GetMethod('RefreshState',$flags)
+ $refresh.Invoke($menu,@($true,$true))
+ if($menu.Items[2].Text -ne '恢复快捷键' -or $menu.Items[3].Text -ne '开机自启（已开）'){throw 'RefreshState failed'}
+ $refresh.Invoke($menu,@($false,$false))
+ if($menu.Items[2].Text -ne '暂停快捷键' -or $menu.Items[3].Text -ne '开机自启'){throw 'RefreshState reset failed'}
+ 'Rendered 6-item tray menu and verified all callbacks and state refresh'
 }finally{$menu.Dispose()}

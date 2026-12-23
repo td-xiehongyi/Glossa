@@ -163,8 +163,12 @@
                 <TextBlock x:Name="ContextStatus" FontSize="13" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" Style="{StaticResource CardText}"/>
                 <Border x:Name="ContextBar" Style="{StaticResource Footer}" Margin="0,9,0,0" Padding="0,7,0,0">
                     <DockPanel>
-                        <Button x:Name="ContextAction" DockPanel.Dock="Right" Content="结合上下文" FontSize="13" Focusable="False"
-                                Margin="5,0,0,0" MinHeight="27" Padding="10,3"/>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button x:Name="SaveTerm" Content="+ 术语" FontSize="13" Focusable="False" Visibility="Collapsed"
+                                    Margin="5,0,0,0" MinHeight="27" Padding="9,3" ToolTip="保存到个人术语"/>
+                            <Button x:Name="ContextAction" Content="结合上下文" FontSize="13" Focusable="False"
+                                    Margin="5,0,0,0" MinHeight="27" Padding="10,3"/>
+                        </StackPanel>
                         <TextBlock x:Name="TermOrigin" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" Opacity=".85" Style="{StaticResource CardText}"/>
                     </DockPanel>
                 </Border>

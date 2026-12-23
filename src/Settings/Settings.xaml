@@ -261,6 +261,17 @@
         <TextBlock x:Name="ModelStatus" Style="{StaticResource Detail}" Text="正在检测本机环境…"/>
         <Border Style="{StaticResource Rule}"/>
         <TextBlock x:Name="ComponentNote" Visibility="Collapsed" Style="{StaticResource Explanation}" Text="组件通过自检后启用。重试会复用已校验的下载。"/>
+        <StackPanel x:Name="StoragePanel" Visibility="Collapsed" Margin="0,2,0,8">
+         <Border Style="{StaticResource Rule}" Margin="0,6,0,16"/>
+         <DockPanel LastChildFill="True">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+           <Button x:Name="OpenDataFolder" Style="{StaticResource PageSecondary}" Content="打开目录" MinWidth="88" Margin="0,0,8,0"/>
+           <Button x:Name="CleanStorage" Style="{StaticResource PageSecondary}" Content="清理旧版与缓存" MinWidth="116" IsEnabled="False"/>
+          </StackPanel>
+          <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" FontSize="17" Text="磁盘空间"/>
+         </DockPanel>
+         <TextBlock x:Name="StorageStatus" Style="{StaticResource Detail}" Margin="0,6,0,0" Text="正在统计组件空间…"/>
+        </StackPanel>
         <DockPanel x:Name="TrialPanel">
          <Button x:Name="TryEngine" Content="试译" Style="{StaticResource PageSecondary}" MinWidth="108"/>
          <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
@@ -304,6 +315,10 @@
         <Border Style="{StaticResource Rule}"/>
         <TextBlock Style="{StaticResource SectionHeading}" Text="快捷键" Margin="0,6,0,11"/>
         <StackPanel x:Name="HomeShortcuts"/>
+        <Border Style="{StaticResource Rule}"/>
+        <TextBlock Style="{StaticResource SectionHeading}" Text="系统启动" Margin="0,2,0,10"/>
+        <CheckBox x:Name="AutoStartToggle" Content="登录 Windows 时自动启动译澈" Foreground="{DynamicResource SettingsInk}" FontSize="15" Margin="0,0,0,6"/>
+        <TextBlock x:Name="AutoStartStatus" Style="{StaticResource Explanation}" FontSize="14" Margin="24,2,0,12" Visibility="Collapsed"/>
        </StackPanel>
       </ScrollViewer>
      </DockPanel>
@@ -385,11 +400,18 @@
        </DockPanel>
        <StackPanel Grid.Row="4">
         <Border Style="{StaticResource Rule}"/>
-        <DockPanel Margin="0,0,0,12">
-         <Button x:Name="GlossaryDelete" Content="删除" Style="{StaticResource PageSecondary}" MinWidth="65" IsEnabled="False"/>
-         <Button x:Name="GlossaryEdit" Content="修改" Style="{StaticResource PageSecondary}" MinWidth="65" Margin="0,0,8,0" IsEnabled="False"/>
+        <DockPanel Margin="0,0,0,10">
+         <Button x:Name="GlossaryDelete" Content="删除" Style="{StaticResource PageSecondary}" MinWidth="60" IsEnabled="False"/>
+         <Button x:Name="GlossaryEdit" Content="修改" Style="{StaticResource PageSecondary}" MinWidth="60" Margin="0,0,8,0" IsEnabled="False"/>
+         <Button x:Name="GlossaryExport" Content="导出" Style="{StaticResource PageSecondary}" MinWidth="60" Margin="0,0,8,0" IsEnabled="False"/>
+         <Button x:Name="GlossaryImport" Content="导入" Style="{StaticResource PageSecondary}" MinWidth="60" Margin="0,0,8,0"/>
          <TextBlock x:Name="GlossaryCount" Style="{StaticResource SectionHeading}" Text="已保存" VerticalAlignment="Center" Margin="0"/>
         </DockPanel>
+        <Grid Margin="0,0,0,10">
+         <TextBox x:Name="GlossarySearch" Style="{StaticResource TermInput}" FontSize="14" Padding="9,6" AutomationProperties.Name="搜索个人术语" ToolTip="按英文或中文筛选已保存的术语"/>
+         <TextBlock x:Name="GlossarySearchHint" Text="搜索英文或中文术语…" Foreground="{DynamicResource SettingsMuted}" FontSize="14"
+                    Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+        </Grid>
        </StackPanel>
        <StackPanel Grid.Row="5" x:Name="GlossaryDeleteBox" Visibility="Collapsed">
         <TextBlock x:Name="GlossaryDeletePrompt" TextWrapping="Wrap" LineHeight="23"/>

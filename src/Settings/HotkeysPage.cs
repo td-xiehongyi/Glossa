@@ -14,6 +14,22 @@ partial class App {
         var caps=panel.Find<WrapPanel>("SelectionCaps");
         var status=panel.Find<TextBlock>("Status");
         var save=panel.Find<Button>("SaveButton");
+        var excludedInput=panel.Find<TextBox>("ExcludedAppsInput");
+        var excludedStatus=panel.Find<TextBlock>("ExcludedAppsStatus");
+        var saveExcluded=panel.Find<Button>("SaveExcludedApps");
+        LoadExcludedApps();
+        excludedInput.Text=Desktop.FormatExcludedApps(excludedApps);
+        saveExcluded.Click+=(s,e)=>{
+            var parsed=Desktop.ParseExcludedApps(excludedInput.Text);
+            string formatted=Desktop.FormatExcludedApps(parsed);
+            try {
+                AtomicFile.Save(ExcludedAppsPath, formatted);
+                excludedApps=parsed;
+                excludedInput.Text=formatted;
+                excludedStatus.Text=parsed.Count==0 ? "已清空排除列表。" : "已保存排除列表（共 "+parsed.Count+" 个应用）。";
+            } catch(IOException) { excludedStatus.Text="无法保存排除列表。"; }
+              catch(UnauthorizedAccessException) { excludedStatus.Text="无法保存排除列表。"; }
+        };
         uint m=mods,k=vk;
         var bindingChoice=panel.Find<ComboBox>("BindingChoice");
         int action=SelectionAction;
@@ -69,7 +85,7 @@ partial class App {
             else record(actionMods[action],actionKeys[action]);
         };
         KeyEventHandler captureKey=(s,e)=>{
-            if(!panel.IsVisible) return;
+            if(!panel.IsVisible || excludedInput.IsKeyboardFocusWithin || e.OriginalSource is TextBoxBase) return;
             var key=e.Key==Key.System ? e.SystemKey : e.Key;
             uint flags=(uint)System.Windows.Input.Keyboard.Modifiers;
             bool down=e.RoutedEvent==UIElement.PreviewKeyDownEvent;
@@ -81,13 +97,14 @@ partial class App {
         w.PreviewKeyDown+=captureKey;
         w.PreviewKeyUp+=captureKey;
         w.PreviewMouseDown+=(s,e)=>{
-            if(!panel.IsVisible)return;
+            if(!panel.IsVisible || excludedInput.IsKeyboardFocusWithin || e.OriginalSource is TextBoxBase)return;
             uint side=e.ChangedButton==MouseButton.XButton1?5u:e.ChangedButton==MouseButton.XButton2?6u:0u;
             uint flags=(uint)System.Windows.Input.Keyboard.Modifiers;
             if(side!=0 && flags<8){e.Handled=true;record(flags,side);}
         };
         save.Click+=(s,e)=>{
             status.Visibility=Visibility.Visible;
+            if(hotkeysPaused) SetHotkeysPaused(false);
             if(!(action==SelectionAction ? ActivateBinding(m,k) : BindKeyboard(action,m,k))) {
                 status.Text="组合被占用或无法启用，请换一个。";
                 return;

@@ -11,16 +11,44 @@ using D = System.Drawing;
 
 sealed class ArgosTranslator : IDisposable {
     readonly string Root, Python;
+    readonly TimeSpan idleTimeout;
+    readonly Timer idleTimer;
     internal ArgosTranslator() : this(ComponentSetup.Default.TranslationRoot) { }
-    internal ArgosTranslator(string root) {
+    internal ArgosTranslator(string root) : this(root, TimeSpan.FromMinutes(5)) { }
+    internal ArgosTranslator(string root, TimeSpan idleTimeout) {
         Root = root;
+        this.idleTimeout = idleTimeout;
         Python = Path.Combine(root, "runtime", "python.exe");
         if (!File.Exists(Python)) Python = Path.Combine(root, "venv", "Scripts", "python.exe");
+        idleTimer = new Timer(OnIdle, null, Timeout.Infinite, Timeout.Infinite);
     }
     readonly SemaphoreSlim gate = new SemaphoreSlim(1, 1);
     readonly object sync = new object();
     Process worker;
     bool disposed;
+
+    internal bool WorkerRunning { get { lock (sync) return worker != null && !worker.HasExited; } }
+
+    void DisarmIdle() {
+        lock (sync) {
+            if (!disposed) idleTimer.Change(Timeout.Infinite, Timeout.Infinite);
+        }
+    }
+    void ArmIdle() {
+        if (idleTimeout <= TimeSpan.Zero) return;
+        lock (sync) {
+            if (!disposed && worker != null && !worker.HasExited)
+                idleTimer.Change(idleTimeout, Timeout.InfiniteTimeSpan);
+        }
+    }
+    void OnIdle(object state) {
+        if (!gate.Wait(0)) return;
+        try {
+            lock (sync) {
+                if (!disposed) CloseWorker();
+            }
+        } finally { gate.Release(); }
+    }
 
     internal bool Available(string direction) { return File.Exists(Python) && HasPackage(Root, direction); }
     internal static bool HasPackage(string root, string direction) {
@@ -108,6 +136,7 @@ sealed class ArgosTranslator : IDisposable {
     async Task<string> Request(object request, CancellationToken token, byte[] pixels = null) {
         await gate.WaitAsync(token).ConfigureAwait(false);
         try {
+            DisarmIdle();
             token.ThrowIfCancellationRequested();
             var process = GetWorker();
             using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token)) {
@@ -135,10 +164,13 @@ sealed class ArgosTranslator : IDisposable {
                     }
                 }
             }
-        } finally { gate.Release(); }
+        } finally {
+            ArmIdle();
+            gate.Release();
+        }
     }
 
     public void Dispose() {
-        lock (sync) { disposed = true; CloseWorker(); }
+        lock (sync) { disposed = true; idleTimer.Dispose(); CloseWorker(); }
     }
 }

@@ -37,13 +37,14 @@ internal class Overlay : Window {
 // One window for all modes. Only editing and direct selections need focus protection.
 partial class App {
     Overlay card;
+    Border headerBand;
     TextBlock body, heading, headingIcon;
     ScrollViewer scroll;
     Button pin, configure;
     System.Windows.Shapes.Path tip;
     Point anchor;
     double selectionTop;
-    bool pinned, spinning;
+    bool pinned, dragged, spinning;
     FrameworkElement spinner;
     RotateTransform spinnerRotate;
     int copyAttempt;
@@ -66,7 +67,16 @@ partial class App {
         heading=layout.Find<TextBlock>("TitleBlock");
         headingIcon=layout.Find<TextBlock>("HeadingIcon");
         layout.Find<StackPanel>("HeaderActions").Visibility=Visibility.Visible;
-        pin=layout.OnClick("Pin",()=>{ SetPinned(!pinned); if(!pinned) Place(); });
+        headerBand=layout.Find<Border>("HeaderBand");
+        headerBand.MouseLeftButtonDown+=DragCard;
+        pin=layout.OnClick("Pin",()=>{
+            SetPinned(!pinned);
+            if(!pinned) {
+                dragged=false;
+                tip.Visibility=Visibility.Visible;
+                Place();
+            }
+        });
         layout.OnClick("CloseCard",Dismiss);
         BindTranslationCard(layout,row);
         BindWritingCard(layout,row);
@@ -84,6 +94,22 @@ partial class App {
         };
         card.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){e.Handled=true;Dismiss();}};
         card.SizeChanged+=(s,e)=>Place();
+    }
+    static bool InsideButton(DependencyObject source) {
+        for(var node=source;node!=null;) {
+            if(node is System.Windows.Controls.Primitives.ButtonBase) return true;
+            node=node is Visual || node is System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(node)
+                : LogicalTreeHelper.GetParent(node);
+        }
+        return false;
+    }
+    void DragCard(object sender, MouseButtonEventArgs e) {
+        if(e.LeftButton!=MouseButtonState.Pressed || writing!=null || InsideButton(e.OriginalSource as DependencyObject)) return;
+        SetPinned(true);
+        dragged=true;
+        tip.Visibility=Visibility.Hidden;
+        try { card.DragMove(); } catch(InvalidOperationException) {}
     }
     // Keep the original selection or editor focused while the user clicks a card.
     IntPtr PopupMouseActivate(IntPtr hwnd,int message,IntPtr w,IntPtr l,ref bool handled) {
@@ -130,6 +156,10 @@ partial class App {
     }
     void ShowCard() {
         scroll.ScrollToTop();
+        if(headerBand!=null) {
+            headerBand.Cursor=writing==null ? Cursors.SizeAll : Cursors.Arrow;
+            headerBand.ToolTip=writing==null ? "拖动可移动并固定卡片" : null;
+        }
         if(!card.IsVisible) {
             if(writing!=null) card.ProtectFocus(true);
             card.Show();
@@ -151,6 +181,16 @@ partial class App {
         if(src==null || src.CompositionTarget==null) return;
         var transform=src.CompositionTarget.TransformFromDevice;
         if(writing!=null) { PlaceWriting(writing,transform); return; }
+        if(dragged) {
+            var toDevice=src.CompositionTarget.TransformToDevice;
+            var center=toDevice.Transform(new Point(card.Left+card.ActualWidth/2,card.Top+card.ActualHeight/2));
+            var screen=F.Screen.FromPoint(new System.Drawing.Point((int)center.X,(int)center.Y)).WorkingArea;
+            var bounds=Rect.Transform(new Rect(screen.X,screen.Y,screen.Width,screen.Height),transform);
+            card.Left=Math.Max(bounds.Left,Math.Min(card.Left,bounds.Right-card.ActualWidth));
+            card.Top=Math.Max(bounds.Top,Math.Min(card.Top,bounds.Bottom-card.ActualHeight));
+            tip.Visibility=Visibility.Hidden;
+            return;
+        }
         if(!screenshotBounds.IsEmpty && PlaceScreenshot()) return;
         var area=F.Screen.FromPoint(new System.Drawing.Point((int)anchor.X,(int)anchor.Y)).WorkingArea;
         var point=transform.Transform(anchor);
@@ -172,6 +212,8 @@ partial class App {
     void ResetPopup() {
         copyAttempt++;
         copy=inlineCopy;
+        dragged=false;
+        tip.Visibility=Visibility.Visible;
         SetPinned(false);
         ResetTerms();
         sourceWord.Text="";

@@ -110,7 +110,8 @@ partial class Selection {
         token.ThrowIfCancellationRequested();
         if(original!=GetForegroundWindow() || Desktop.Modifiers()!=0)return null;
         string process=Desktop.ProcessName(Pid(original));
-        bool pebrel=process=="pebrel";
+        var shortcut=Desktop.FallbackCopyShortcut(process);
+        bool ownerlessPlain=Desktop.AllowsOwnerlessPlainClipboard(process);
         var pdf=Desktop.PdfProcesses(original,process);
         int epoch=activity(); uint before;
         using(var backup=new ClipboardBackup()){
@@ -122,10 +123,11 @@ partial class Selection {
             token.ThrowIfCancellationRequested();
             if(activity()!=epoch || before!=GetClipboardSequenceNumber() || original!=GetForegroundWindow()) return null;
             keybd_event(17,0,0,UIntPtr.Zero);
-            if(pebrel)keybd_event(16,0,0,UIntPtr.Zero);
-            keybd_event(67,0,0,UIntPtr.Zero);
-            keybd_event(67,0,2,UIntPtr.Zero);
-            if(pebrel)keybd_event(16,0,2,UIntPtr.Zero);
+            if(shortcut==CopyShortcut.CtrlShiftC) keybd_event(16,0,0,UIntPtr.Zero);
+            byte copyKey=(byte)(shortcut==CopyShortcut.CtrlInsert ? 45 : 67);
+            keybd_event(copyKey,0,0,UIntPtr.Zero);
+            keybd_event(copyKey,0,2,UIntPtr.Zero);
+            if(shortcut==CopyShortcut.CtrlShiftC) keybd_event(16,0,2,UIntPtr.Zero);
             keybd_event(17,0,2,UIntPtr.Zero);
             // Finish the clipboard transaction even if the translation request is cancelled.
             int attempts=pdf.Count>0?90:35;
@@ -135,13 +137,13 @@ partial class Selection {
                 if(GetClipboardSequenceNumber()==before || !OpenClipboard(app))continue;
                 try{
                     var owner=GetClipboardOwner();
-                    // GPUI writes terminal selections with OpenClipboard(None).
+                    // GPUI and some terminals write selections with OpenClipboard(None).
                     var ownerId=Pid(owner);
-                    if(owner==IntPtr.Zero ? !pebrel : ownerId!=Pid(original) && !pdf.Contains(ownerId))return null;
+                    if(owner==IntPtr.Zero ? !ownerlessPlain : ownerId!=Pid(original) && !pdf.Contains(ownerId))return null;
                     var s=ClipboardText();
                     if(string.IsNullOrWhiteSpace(s))return null;
                     if(owner==IntPtr.Zero){
-                        // Pebrel writes only plain text. Leave unrelated rich updates untouched.
+                        // Leave unrelated rich clipboard updates untouched.
                         for(uint f=EnumClipboardFormats(0);f!=0;f=EnumClipboardFormats(f))
                             if(f!=1 && f!=7 && f!=13 && f!=16)return null;
                     }

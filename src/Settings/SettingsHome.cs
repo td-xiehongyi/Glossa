@@ -112,7 +112,7 @@ partial class App {
             // The two views share the installer without changing the selected engine.
             bool managing = index == EnginePage && componentsNav.IsChecked == true;
             if (index == EnginePage) {
-                foreach (var name in new[] { "ManageIntro", "BasicHeading", "ModelHeading", "ComponentNote" })
+                foreach (var name in new[] { "ManageIntro", "BasicHeading", "ModelHeading", "ComponentNote", "StoragePanel" })
                     shell.Find<UIElement>(name).Visibility = View.Visible(managing);
                 foreach (var name in new[] { "SetupIntro", "ArgosChoice", "OllamaChoice", "TrialPanel", "EngineActions" })
                     shell.Find<UIElement>(name).Visibility = View.Visible(!managing);
@@ -153,6 +153,30 @@ partial class App {
         shell.OnClick("WritingModel", () => manage("InstallModel"));
         shell.OnClick("WritingKeys", () => edit(PreviewAction));
         shell.OnClick("AcceptKeys", () => edit(ReplaceAction));
+        var autoStart = shell.Find<CheckBox>("AutoStartToggle");
+        var autoStartStatus = shell.Find<TextBlock>("AutoStartStatus");
+        bool syncingStartup = true;
+        autoStart.IsChecked = AutoStart.IsEnabled();
+        syncingStartup = false;
+        RoutedEventHandler toggleStartup = (s,e) => {
+            if (syncingStartup) return;
+            bool enable = autoStart.IsChecked == true;
+            try {
+                AutoStart.SetEnabled(enable);
+                autoStartStatus.Text = enable ? "已开启开机自启。" : "已关闭开机自启。";
+                autoStartStatus.SetResourceReference(TextBlock.ForegroundProperty, "SettingsMuted");
+                autoStartStatus.Visibility = Visibility.Visible;
+            } catch (Exception ex) {
+                syncingStartup = true;
+                autoStart.IsChecked = !enable;
+                syncingStartup = false;
+                autoStartStatus.Text = "无法更新开机自启：" + ex.Message;
+                autoStartStatus.SetResourceReference(TextBlock.ForegroundProperty, "SettingsWarning");
+                autoStartStatus.Visibility = Visibility.Visible;
+            }
+        };
+        autoStart.Checked += toggleStartup;
+        autoStart.Unchecked += toggleStartup;
         new GlossaryPanel(this, shell);
         if (manageComponents) componentsNav.IsChecked = true;
         navigate(initialPage);

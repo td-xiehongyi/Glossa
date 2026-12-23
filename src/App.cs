@@ -38,12 +38,32 @@ partial class App : Application {
 
         sink = new HwndSource(new HwndSourceParameters("SelectionTranslatorMessageSink") { WindowStyle=0, Width=0, Height=0 });
         sink.AddHook(Message);
+        var menu = new TrayMenu(
+            BeginScreenshot,
+            () => ShowSettingsSection(GlossaryPageIndex, false),
+            () => SetHotkeysPaused(!HotkeysPaused),
+            ToggleStartup,
+            ShowSettings,
+            Shutdown);
+        menu.Opening += (s, args) => menu.RefreshState(HotkeysPaused, AutoStart.IsEnabled());
         tray = new F.NotifyIcon {
             Icon=System.Drawing.Icon.ExtractAssociatedIcon(F.Application.ExecutablePath),
-            Text="译澈 Glossa · 翻译与写作", Visible=true, ContextMenuStrip=new TrayMenu(ShowSettings, Shutdown)
+            Text="译澈 Glossa · 翻译与写作", Visible=true, ContextMenuStrip=menu
         };
         tray.DoubleClick += (s,args) => ShowSettings();
         StartHotkeys();
+    }
+
+    void ToggleStartup() {
+        try {
+            bool next = !AutoStart.IsEnabled();
+            AutoStart.SetEnabled(next);
+            if (tray != null)
+                tray.ShowBalloonTip(1800, "译澈", next ? "已开启开机自启。" : "已关闭开机自启。", F.ToolTipIcon.Info);
+        } catch (Exception ex) {
+            if (tray != null)
+                tray.ShowBalloonTip(2400, "译澈", "无法更新开机自启：" + ex.Message, F.ToolTipIcon.Warning);
+        }
     }
 
     void SelectEngine(bool basic) {

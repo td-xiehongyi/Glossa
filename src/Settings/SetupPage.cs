@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,9 +11,9 @@ partial class App {
     sealed class EnginePanel {
         readonly App app;
         readonly Window window;
-        readonly Button install, model, cancel, skip, save, test, translationRow;
+        readonly Button install, model, cancel, skip, save, test, translationRow, cleanStorage;
         readonly RadioButton basicChoice, modelChoice;
-        readonly TextBlock intro, packInfo, modelInfo, status, result;
+        readonly TextBlock intro, packInfo, modelInfo, status, result, storageInfo;
         readonly ProgressBar progress;
         readonly TabItem home;
         readonly ContentControl translation, recognition, proofreading;
@@ -22,6 +23,7 @@ partial class App {
         State? state;
         readonly bool welcome;
         bool closed, closeAfterCancel, detecting, repair;
+        long reclaimableBytes;
 
         internal EnginePanel(App app, Window window, Border shell, bool welcome) {
             this.app = app;
@@ -32,6 +34,8 @@ partial class App {
             install = shell.OnClick("InstallBasic", () => Run(InstallBasic, install));
             model = shell.OnClick("InstallModel", () => Run(PrepareModel, model));
             test = shell.OnClick("TryEngine", () => Run(TryEngine, test));
+            cleanStorage = shell.OnClick("CleanStorage", () => Run(CleanStorage, cleanStorage));
+            shell.OnClick("OpenDataFolder", OpenDataFolder);
             cancel = shell.OnClick("CancelSetup", Cancel);
             save = shell.OnClick("SaveEngine", Save);
             skip = shell.OnClick("SkipSetup", () => {
@@ -45,6 +49,7 @@ partial class App {
             modelInfo = shell.Find<TextBlock>("ModelStatus");
             status = shell.Find<TextBlock>("EngineStatus");
             result = shell.Find<TextBlock>("TestResult");
+            storageInfo = shell.Find<TextBlock>("StorageStatus");
             progress = shell.Find<ProgressBar>("SetupProgress");
             home = shell.Find<TabItem>("HomeTab");
             translation = shell.Find<ContentControl>("TranslationState");
@@ -71,10 +76,16 @@ partial class App {
             // Both views use the same read-only loopback probe. It never starts a service or downloads a model.
             var pages = shell.Find<TabControl>("Pages");
             var engine = shell.Find<TabItem>("EngineTab");
-            window.Loaded += (s,e) => { if (engine.IsSelected || home.IsSelected) Detect(); };
+            window.Loaded += (s,e) => {
+                if (engine.IsSelected || home.IsSelected) Detect();
+                if (engine.IsSelected) RefreshStorage();
+            };
             pages.SelectionChanged += (s,e) => {
                 if (!window.IsLoaded || e.Source != pages || (!engine.IsSelected && !home.IsSelected)) return;
-                if (engine.IsSelected && app.components.BasicReady) ShowShortcuts();
+                if (engine.IsSelected) {
+                    if (app.components.BasicReady) ShowShortcuts();
+                    RefreshStorage();
+                }
                 if (running == null && !detecting) Detect();
                 else if (home.IsSelected) RefreshHome();
             };
@@ -106,6 +117,7 @@ partial class App {
             bool usable = CanUse(basic);
             basicChoice.IsEnabled = modelChoice.IsEnabled = install.IsEnabled = !busy;
             model.IsEnabled = !busy && !detecting;
+            cleanStorage.IsEnabled = !busy && reclaimableBytes > 0;
             save.IsEnabled = !busy && usable;
             test.IsEnabled = !busy && usable && (!basic || app.argos.Available("en_zh"));
             save.Content = welcome ? "开始使用" : "保存";
@@ -248,6 +260,46 @@ partial class App {
             }
             status.Text = activate ? "中英双向试译、文字识别自检通过，基础翻译已启用。" :
                 "基础组件已就绪。保留原引擎，选中基础翻译并保存即可切换。";
+            RefreshStorage();
+        }
+
+        void OpenDataFolder() {
+            try {
+                Directory.CreateDirectory(app.components.Home);
+                Process.Start("explorer.exe", app.components.Home);
+            } catch (Exception ex) { status.Text = "无法打开组件目录。" + ex.Message; }
+        }
+
+        async void RefreshStorage() {
+            if (closed || app.components == null) return;
+            try {
+                var info = await Task.Run(() => app.components.InspectStorage());
+                if (closed) return;
+                reclaimableBytes = info.ReclaimableBytes;
+                storageInfo.Text = "当前组件占用 " + ComponentSetup.Size(info.ActiveBytes) +
+                    (reclaimableBytes > 0 ? "  ·  可清理旧版/缓存 " + ComponentSetup.Size(reclaimableBytes) : "  ·  无冗余旧版或缓存");
+                Controls();
+            } catch (Exception) {
+                if (!closed) storageInfo.Text = "无法统计组件空间。";
+            }
+        }
+
+        async Task CleanStorage(CancellationToken token) {
+            var info = await Task.Run(() => app.components.InspectStorage(), token);
+            if (info.ReclaimableBytes <= 0) {
+                status.Text = "没有可清理的旧版组件或下载缓存。";
+                RefreshStorage();
+                return;
+            }
+            if (MessageBox.Show(window,
+                "将清理不再使用的旧版组件与下载缓存（约 " + ComponentSetup.Size(info.ReclaimableBytes) + "），当前启用的翻译和截图组件不受影响。是否继续？",
+                "清理旧版与缓存", MessageBoxButton.OKCancel, MessageBoxImage.Question,
+                MessageBoxResult.Cancel) != MessageBoxResult.OK) { status.Text = ""; return; }
+            status.Text = "正在清理旧版组件与下载缓存…";
+            long freed = await Task.Run(() => app.components.CleanReclaimable(), token);
+            RefreshBasic();
+            RefreshStorage();
+            status.Text = freed > 0 ? "已释放约 " + ComponentSetup.Size(freed) + " 空间。" : "清理完成。";
         }
 
         async Task PrepareModel(CancellationToken token) {

@@ -9,10 +9,11 @@ using D=System.Drawing;
 
 partial class App {
     TextBlock sourceWord, sourceText, termOrigin, termDetails, contextStatus;
-    Button copy, inlineCopy, shotCopy, copySource, more, retry, reselect, language, contextAction;
+    Button copy, inlineCopy, shotCopy, copySource, more, retry, reselect, language, contextAction, saveTerm;
     Border directionBox, shotFooter, contextBar;
     Expander sourcePanel, termList;
     DockPanel ocrSection;
+    bool termSaved;
 
     void BindTranslationCard(DockPanel layout, WrapPanel row) {
         sourceWord=layout.Find<TextBlock>("SourceWord");
@@ -34,6 +35,7 @@ partial class App {
         contextBar=layout.Find<Border>("ContextBar");
         contextStatus=layout.Find<TextBlock>("ContextStatus");
         contextAction=layout.OnClick("ContextAction",RequestContext);
+        saveTerm=layout.OnClick("SaveTerm",QuickSaveTerm);
         sourcePanel = layout.Find<Expander>("OcrSource");
         sourceText = layout.Find<TextBlock>("OcrBody");
         ocrSection = layout.Find<DockPanel>("OcrSection");
@@ -58,24 +60,55 @@ partial class App {
         terms=initialTerms=null;
         initialAnswer=null;
         readingContext=false;
+        termSaved=false;
         if(contextBar==null) return;
-        contextBar.Visibility=termList.Visibility=contextStatus.Visibility=Visibility.Collapsed;
+        contextBar.Visibility=termList.Visibility=contextStatus.Visibility=saveTerm.Visibility=Visibility.Collapsed;
         termList.IsExpanded=false;
         termDetails.Text=termOrigin.Text=contextStatus.Text="";
+    }
+    static readonly char[] TermSentenceMarks = {'.', '!', '?', '。', '！', '？', '\r', '\n'};
+    bool TryTermPair(out string en, out string zh) {
+        en=zh=null;
+        if(answer==null || writing!=null || String.IsNullOrWhiteSpace(source)) return false;
+        string s=source.Trim(), a=answer.Trim();
+        if(s.Length==0 || a.Length==0 || s.Length>48 || a.Length>48) return false;
+        if(s.IndexOfAny(TermSentenceMarks)>=0 || a.IndexOfAny(TermSentenceMarks)>=0) return false;
+        en=target=="中文" ? s : a;
+        zh=target=="中文" ? a : s;
+        return Glossary.CanSavePair(en, zh);
+    }
+    void QuickSaveTerm() {
+        string en, zh;
+        if(termSaved || readingContext || !TryTermPair(out en, out zh)) return;
+        try {
+            bool added=Glossary.Upsert(GlossaryPath, en, zh);
+            termSaved=true;
+            ShowTranslationTools();
+            ContextNote(added ? "已加入个人术语：" + en + " → " + zh : "已更新个人术语：" + en + " → " + zh);
+        } catch(Exception ex) {
+            ContextNote("保存术语失败：" + ex.Message);
+        }
     }
     void ShowTranslationTools() {
         bool allow=CanRequestContext, showTerms=answer!=null && writing==null && terms!=null;
         string label=showTerms ? terms.Label : "";
         termDetails.Text=showTerms ? terms.Details ?? "" : "";
         termList.Visibility=View.Visible(showTerms && terms.HasDetails);
-        termOrigin.Text=initialAnswer!=null ? (label=="" ? "已结合上下文" : "已结合上下文 · "+label)
+        termOrigin.Text=termSaved ? "个人术语"
+            : initialAnswer!=null ? (label=="" ? "已结合上下文" : "已结合上下文 · "+label)
             : allow && label=="" ? "仅用选区" : label;
         contextAction.Visibility=View.Visible(allow);
         contextAction.IsEnabled=!readingContext;
         contextAction.Content=initialAnswer!=null ? "仅看选区" : readingContext ? "分析中…" : "结合上下文";
         contextAction.ToolTip=initialAnswer!=null ? "恢复刚才的选区译文" :
             "仅读取原选区同段前后各最多 160 个字符，在本机分析，不保存段落。";
-        contextBar.Visibility=View.Visible(allow || termOrigin.Text!="");
+        string en, zh;
+        bool alreadyPersonal=showTerms && terms.Exact!=null && terms.Label=="个人术语";
+        bool canSave=!alreadyPersonal && TryTermPair(out en, out zh);
+        saveTerm.Visibility=View.Visible(canSave || termSaved);
+        saveTerm.IsEnabled=canSave && !termSaved && !readingContext;
+        saveTerm.Content=termSaved ? "已收藏" : "+ 术语";
+        contextBar.Visibility=View.Visible(allow || termOrigin.Text!="" || saveTerm.Visibility==Visibility.Visible);
         ContextNote(showTerms ? terms.Warning : null);
     }
     void ContextNote(string message) {

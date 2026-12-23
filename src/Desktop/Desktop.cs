@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.InteropServices;
+
+internal enum CopyShortcut { CtrlC, CtrlShiftC, CtrlInsert }
 
 internal static class Desktop {
     [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
@@ -21,6 +24,51 @@ internal static class Desktop {
             using(var process=Process.GetProcessById((int)id)) return process.ProcessName.ToLowerInvariant();
         } catch(ArgumentException) { return null; }
           catch(InvalidOperationException) { return null; }
+    }
+    // Avoid sending Ctrl+C (SIGINT) to terminals when UIA falls back to clipboard copy.
+    internal static CopyShortcut FallbackCopyShortcut(string process) {
+        if(String.IsNullOrEmpty(process)) return CopyShortcut.CtrlC;
+        switch(process.ToLowerInvariant()) {
+            case "pebrel":
+            case "windowsterminal":
+            case "alacritty":
+            case "wezterm-gui":
+            case "kitty":
+            case "tabby":
+            case "hyper":
+            case "rio":
+            case "warp":
+            case "foot":
+                return CopyShortcut.CtrlShiftC;
+            case "conhost":
+            case "openconsole":
+            case "cmd":
+            case "powershell":
+            case "pwsh":
+            case "mintty":
+            case "mobaxterm":
+                return CopyShortcut.CtrlInsert;
+            default:
+                return CopyShortcut.CtrlC;
+        }
+    }
+    internal static bool AllowsOwnerlessPlainClipboard(string process) {
+        return FallbackCopyShortcut(process)!=CopyShortcut.CtrlC;
+    }
+    static readonly char[] AppSeparators = {'\r', '\n', ',', ';', '，', '；', ' ', '\t'};
+    internal static HashSet<string> ParseExcludedApps(string raw) {
+        var set=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if(String.IsNullOrWhiteSpace(raw)) return set;
+        foreach(var part in raw.Split(AppSeparators, StringSplitOptions.RemoveEmptyEntries)) {
+            string name=part.Trim().ToLowerInvariant();
+            if(name.EndsWith(".exe", StringComparison.Ordinal)) name=name.Substring(0, name.Length-4);
+            if(name.Length>0) set.Add(name);
+        }
+        return set;
+    }
+    internal static string FormatExcludedApps(IEnumerable<string> names) {
+        if(names==null) return "";
+        return String.Join("\r\n", ParseExcludedApps(String.Join("\n", names)).OrderBy(x=>x, StringComparer.Ordinal));
     }
     // WPS can host visible PDF renderers in other processes.
     internal static HashSet<uint> PdfProcesses(IntPtr window,string name) {

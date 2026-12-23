@@ -18,8 +18,24 @@ partial class App {
     Hook mouseFn, keyFn;
     Action[] actions;
     int activity, hotkeyId=1;
-    bool copying, keyboardRegistered;
+    bool copying, keyboardRegistered, hotkeysPaused;
     uint pressedSide, mods, vk=5;
+    HashSet<string> excludedApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    string ExcludedAppsPath { get { return ConfigFile("excluded-apps.txt"); } }
+    void LoadExcludedApps() {
+        excludedApps = Desktop.ParseExcludedApps(AtomicFile.ReadSetting(ExcludedAppsPath));
+    }
+    internal bool IsSideButtonExcluded(string foregroundProcess, string cursorProcess) {
+        if(excludedApps==null || excludedApps.Count==0) return false;
+        return (foregroundProcess!=null && excludedApps.Contains(foregroundProcess)) ||
+               (cursorProcess!=null && excludedApps.Contains(cursorProcess));
+    }
+    bool IsSideButtonExcludedAt(System.Drawing.Point point) {
+        if(excludedApps==null || excludedApps.Count==0) return false;
+        string fg=Desktop.ProcessName(Desktop.Pid(Selection.GetForegroundWindow()));
+        string hit=Desktop.ProcessName(Desktop.Pid(Desktop.WindowAt(point)));
+        return IsSideButtonExcluded(fg, hit);
+    }
     const int EscapeId=2;
     const uint NoRepeat=0x4000;
     bool RegisterEscape() { return RegisterHotKey(sink.Handle,EscapeId,NoRepeat,27); }
@@ -63,6 +79,7 @@ partial class App {
         mouseFn=Mouse;
         keyFn=Keyboard;
         actions=new Action[] {ToggleWriting, ReplaceWriting, BeginScreenshot};
+        LoadExcludedApps();
         ReadBinding(SelectionAction,ref mods,ref vk);
         UpdateMouse();
         if(!IsSide(vk)) keyboardRegistered=RegisterHotKey(sink.Handle,hotkeyId,mods|NoRepeat,vk);
@@ -75,10 +92,28 @@ partial class App {
             tray.ShowBalloonTip(2800,"译澈","划词翻译快捷键被占用或无法启用，请在设置中更换。",F.ToolTipIcon.Info);
     }
     void StopHotkeys() {
-        if(mouseHook!=IntPtr.Zero) UnhookWindowsHookEx(mouseHook);
-        if(keyboardRegistered) UnregisterHotKey(sink.Handle,hotkeyId);
+        if(mouseHook!=IntPtr.Zero) { UnhookWindowsHookEx(mouseHook); mouseHook=IntPtr.Zero; }
+        if(keyboardRegistered) { UnregisterHotKey(sink.Handle,hotkeyId); keyboardRegistered=false; }
         for(int i=0;i<actionKeys.Length;i++)
-            if(actionRegistered[i]) UnregisterHotKey(sink.Handle,actionIds[i]);
+            if(actionRegistered[i]) { UnregisterHotKey(sink.Handle,actionIds[i]); actionRegistered[i]=false; }
+    }
+    internal bool HotkeysPaused { get { return hotkeysPaused; } }
+    internal void SetHotkeysPaused(bool paused) {
+        if(hotkeysPaused==paused) return;
+        hotkeysPaused=paused;
+        if(paused) {
+            Dismiss();
+            if(keyboardRegistered) { UnregisterHotKey(sink.Handle,hotkeyId); keyboardRegistered=false; }
+            for(int i=0;i<actionKeys.Length;i++)
+                if(actionRegistered[i]) { UnregisterHotKey(sink.Handle,actionIds[i]); actionRegistered[i]=false; }
+            pressedSide=0;
+            UpdateMouse();
+        } else {
+            if(!IsSide(vk)) keyboardRegistered=RegisterHotKey(sink.Handle,hotkeyId,mods|NoRepeat,vk);
+            for(int i=0;i<actionKeys.Length;i++) BindKeyboard(i,actionMods[i],actionKeys[i]);
+            UpdateMouse();
+        }
+        if(tray!=null) tray.Text=paused ? "译澈 Glossa（已暂停快捷键）" : "译澈 Glossa · 翻译与写作";
     }
     bool ActivateBinding(uint m,uint k) {
         if(IsSide(k)) {
@@ -149,12 +184,15 @@ partial class App {
         int msg=m.ToInt32();
         if(code>=0 && (msg==0x20B || msg==0x20C)){
             uint side=(uint)(Marshal.ReadInt32(d,8)>>16)+4;
-            if(msg==0x20B && !setting && side==vk && IsSide(side) && Desktop.Modifiers()==mods){
-                pressedSide=side;return new IntPtr(1);
+            if(msg==0x20B && !setting && !hotkeysPaused && side==vk && IsSide(side) && Desktop.Modifiers()==mods){
+                var clickPoint=new System.Drawing.Point(Marshal.ReadInt32(d),Marshal.ReadInt32(d,4));
+                if(!IsSideButtonExcludedAt(clickPoint)) {
+                    pressedSide=side;return new IntPtr(1);
+                }
             }
             if(msg==0x20C && pressedSide==side){
                 pressedSide=0;
-                if(!setting && side==vk)Dispatcher.BeginInvoke(new Action(BeginSelection));
+                if(!setting && !hotkeysPaused && side==vk)Dispatcher.BeginInvoke(new Action(BeginSelection));
                 return new IntPtr(1);
             }
         }
@@ -180,7 +218,7 @@ partial class App {
         return mouseHook!=IntPtr.Zero;
     }
     void UpdateMouse() {
-        bool needed=IsSide(vk) || copying || writing!=null || card!=null && card.IsVisible;
+        bool needed=(!hotkeysPaused && IsSide(vk)) || copying || writing!=null || card!=null && card.IsVisible;
         if(needed) EnsureMouseHook();
         else if(mouseHook!=IntPtr.Zero) {
             UnhookWindowsHookEx(mouseHook);
