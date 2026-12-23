@@ -1,4 +1,4 @@
-﻿param([string]$Exe=(Join-Path $PSScriptRoot '..\译澈-术语版.exe'),[switch]$Argos,[switch]$Ollama)
+﻿param([string]$Exe=(Join-Path $PSScriptRoot '..\Glossa.exe'),[switch]$Argos,[switch]$Ollama)
 # Windows PowerShell 5.1. A private fixture glossary; optional engines use synthetic text only.
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.Encoding]::UTF8

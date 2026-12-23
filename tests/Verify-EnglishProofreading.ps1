@@ -1,4 +1,4 @@
-﻿param([string]$Exe=(Join-Path $PSScriptRoot '../译澈.exe'),[switch]$LiveModel)
+﻿param([string]$Exe=(Join-Path $PSScriptRoot '..\Glossa.exe'),[switch]$LiveModel)
 # Windows PowerShell 5.1. Model-free by default. LiveModel sends these fixtures only to loopback.
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Net.Http,System.Web.Extensions

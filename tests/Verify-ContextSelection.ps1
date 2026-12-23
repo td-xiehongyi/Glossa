@@ -1,4 +1,4 @@
-﻿param([string]$Exe=(Join-Path $PSScriptRoot '..\译澈-术语版.exe'),[switch]$Desktop)
+﻿param([string]$Exe=(Join-Path $PSScriptRoot '..\Glossa.exe'),[switch]$Desktop)
 # Windows PowerShell 5.1. Default tests are entirely in memory.
 # -Desktop opens one synthetic WPF window. It never sends keys or uses the clipboard.
 $ErrorActionPreference='Stop'

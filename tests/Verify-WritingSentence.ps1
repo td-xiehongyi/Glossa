@@ -1,4 +1,4 @@
-﻿param([string]$Exe=(Join-Path $PSScriptRoot '../译澈.exe'))
+﻿param([string]$Exe=(Join-Path $PSScriptRoot '..\Glossa.exe'))
 $ErrorActionPreference='Stop'
 $type=[Reflection.Assembly]::LoadFrom((Resolve-Path $Exe)).GetType('DraftSentence')
 $at=$type.GetMethod('At',[Reflection.BindingFlags]'Static,NonPublic')

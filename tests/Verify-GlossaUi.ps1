@@ -1,4 +1,4 @@
-﻿param([string]$Exe=(Join-Path $PSScriptRoot '..\译澈-冰蓝版.exe'),[string]$Preview)
+﻿param([string]$Exe=(Join-Path $PSScriptRoot '..\Glossa.exe'),[string]$Preview)
 # Windows PowerShell 5.1, STA. No process hooks, real selections, clipboard access or model requests.
 # Render the embedded views with fixed text and default shortcuts. The model status is simulated.
 $ErrorActionPreference='Stop'

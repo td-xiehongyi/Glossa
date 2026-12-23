@@ -71,7 +71,8 @@ partial class App {
             if(!BindKeyboard(i,actionMods[i],actionKeys[i]))
                 tray.ShowBalloonTip(2400,"译澈",actionLabels[i]+"快捷键被占用，请在设置中更换。",F.ToolTipIcon.Info);
         }
-        if(!SelectionEnabled) System.Windows.MessageBox.Show("无法启用翻译快捷键，请在托盘菜单中修改。","Glossa");
+        if(!SelectionEnabled && tray!=null)
+            tray.ShowBalloonTip(2800,"译澈","划词翻译快捷键被占用或无法启用，请在设置中更换。",F.ToolTipIcon.Info);
     }
     void StopHotkeys() {
         if(mouseHook!=IntPtr.Zero) UnhookWindowsHookEx(mouseHook);

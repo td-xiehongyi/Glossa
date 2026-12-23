@@ -1,0 +1,7 @@
+# Local build outputs
+Glossa.exe
+Glossa-test.exe
+*.wixobj
+*.wixpdb
+*.tmp
+*.part

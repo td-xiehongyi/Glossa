@@ -1,8 +1,11 @@
-﻿param([string]$OutputPath = 'Glossa.exe')
+﻿param(
+    [string]$OutputPath = 'Glossa.exe',
+    [string]$Version = '1.2.0'
+)
 $ErrorActionPreference = 'Stop'
 # TypeLibConverter is supplied by desktop .NET Framework.
 if ($PSVersionTable.PSEdition -eq 'Core') {
-    & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -OutputPath $OutputPath
+    & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -OutputPath $OutputPath -Version $Version
     if ($LASTEXITCODE) {throw '编译失败'}
     return
 }
@@ -28,6 +31,8 @@ public sealed class GlossaImport : ITypeLibImporterNotifySink {
 "@
 }
 $tempDll = Join-Path $env:TEMP ('GlossaUia' + [Guid]::NewGuid().ToString('N') + '.dll')
+$tempVer = Join-Path $env:TEMP ('GlossaVer' + [Guid]::NewGuid().ToString('N') + '.cs')
+$normalizedVersion = if ($Version -match '^\d+\.\d+\.\d+$') { "$Version.0" } elseif ($Version -match '^\d+\.\d+\.\d+\.\d+$') { $Version } else { throw "无效的版本号：$Version" }
 Push-Location $PSScriptRoot
 try {
     $requested = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)
@@ -42,6 +47,12 @@ try {
         }
     }
     [GlossaImport]::Create($tempDll)
+    [IO.File]::WriteAllText($tempVer, @"
+using System.Reflection;
+[assembly: AssemblyVersion("$normalizedVersion")]
+[assembly: AssemblyFileVersion("$normalizedVersion")]
+[assembly: AssemblyInformationalVersion("$Version")]
+"@)
     # Only application sources belong in the EXE. Keep resource names independent of subfolders.
     $resources = Get-ChildItem -LiteralPath .\src -Recurse -File -Filter '*.xaml' | ForEach-Object {
         '/resource:' + $_.FullName + ',' + $_.Name
@@ -51,9 +62,10 @@ try {
              ForEach-Object { '/r:' + $_ + '.dll' }
     & "$fx\csc.exe" /nologo /utf8output /codepage:65001 /optimize+ /target:winexe /win32icon:app-icon.ico `
         "/out:$OutputPath" "/link:$tempDll" @refs @resources /resource:app-icon.png,app-icon.png `
-        /resource:src\Engines\argos_worker.py,argos_worker.py /resource:components.json,components.json /recurse:src\*.cs
+        /resource:src\Engines\argos_worker.py,argos_worker.py /resource:components.json,components.json $tempVer /recurse:src\*.cs
     if ($LASTEXITCODE) {throw '编译失败'}
 } finally {
     Pop-Location
     if (Test-Path -LiteralPath $tempDll) {Remove-Item -LiteralPath $tempDll}
+    if (Test-Path -LiteralPath $tempVer) {Remove-Item -LiteralPath $tempVer}
 }

@@ -1,4 +1,4 @@
-﻿param([string]$Exe=(Join-Path $PSScriptRoot '../译澈-术语版.exe'))
+﻿param([string]$Exe=(Join-Path $PSScriptRoot '..\Glossa.exe'))
 # Windows PowerShell 5.1. The only file written here is a unique temporary glossary.
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Web.Extensions

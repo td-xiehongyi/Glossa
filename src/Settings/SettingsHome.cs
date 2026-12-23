@@ -9,11 +9,15 @@ using System.Windows.Threading;
 
 partial class App {
     Window settingsWindow;
-    void ShowSettings(){ ShowSettingsPage(false); }
-    void ShowSettingsPage(bool showEngine){
+    void ShowSettings(){ ShowSettingsSection(HomePage, false); }
+    void ShowSettingsPage(bool showEngine){ ShowSettingsSection(showEngine ? EnginePage : HomePage, false); }
+    void ShowSettingsSection(int initialPage, bool manageComponents){
         if(settingsWindow!=null){
             if(settingsWindow.WindowState==WindowState.Minimized)settingsWindow.WindowState=WindowState.Normal;
-            if(showEngine)((Border)settingsWindow.Content).Find<TabControl>("Pages").SelectedIndex=EnginePage;
+            var root=(Border)settingsWindow.Content;
+            if(manageComponents) root.Find<RadioButton>("NavComponents").IsChecked=true;
+            else if(initialPage==EnginePage) root.Find<RadioButton>("NavTranslate").IsChecked=true;
+            root.Find<TabControl>("Pages").SelectedIndex=initialPage;
             settingsWindow.Activate();return;
         }
         Dismiss();
@@ -29,9 +33,10 @@ partial class App {
             appearance=chosen;
             if(card!=null){card.Close();card=null;}
         });
-        new EnginePanel(this, w, shell, showEngine && NeedsWelcome);
+        bool welcome = initialPage == EnginePage && !manageComponents && NeedsWelcome;
+        new EnginePanel(this, w, shell, welcome);
         BindHotkeyPage(w,panel);
-        InitializeSettingsHome(w,shell,showEngine);
+        InitializeSettingsHomeAt(w,shell,initialPage,manageComponents);
         settingsWindow=w;setting=true;
         w.StateChanged+=(s,e)=>{
             setting=w.WindowState!=WindowState.Minimized;
@@ -43,9 +48,12 @@ partial class App {
     bool setting;
 
     // Keep the first three page indices stable for existing shortcuts and desktop tests.
-    const int KeysPage = 0, AppearancePage = 1, EnginePage = 2, HomePage = 3;
+    const int KeysPage = 0, AppearancePage = 1, EnginePage = 2, HomePage = 3, GlossaryPageIndex = 6;
 
     void InitializeSettingsHome(Window w, Border shell, bool showEngine) {
+        InitializeSettingsHomeAt(w, shell, showEngine ? EnginePage : HomePage, false);
+    }
+    void InitializeSettingsHomeAt(Window w, Border shell, int initialPage, bool manageComponents) {
         if (SystemParameters.HighContrast) {
             var resources = shell.Resources;
             foreach (string name in new[] { "Paper", "Sidebar", "HomePaper", "Key", "Hover", "Selected" })
@@ -60,7 +68,7 @@ partial class App {
             if (stream != null) icon.Source = BitmapFrame.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
         var version = typeof(App).Assembly.GetName().Version;
         shell.Find<TextBlock>("BuildInfo").Text = version == null || version == new Version(0,0,0,0)
-            ? "本地构建版" : "版本 " + version;
+            ? "本地构建版" : "版本 " + (version.Revision == 0 ? version.ToString(3) : version.ToString());
 
         Action changeSize = () => w.WindowState = w.WindowState == WindowState.Maximized
             ? WindowState.Normal : WindowState.Maximized;
@@ -146,7 +154,8 @@ partial class App {
         shell.OnClick("WritingKeys", () => edit(PreviewAction));
         shell.OnClick("AcceptKeys", () => edit(ReplaceAction));
         new GlossaryPanel(this, shell);
-        navigate(showEngine ? EnginePage : HomePage);
+        if (manageComponents) componentsNav.IsChecked = true;
+        navigate(initialPage);
 
         var allNav = new System.Collections.Generic.List<RadioButton>(nav) { componentsNav };
         shell.SizeChanged += (s,e) => {

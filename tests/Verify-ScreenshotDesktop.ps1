@@ -1,4 +1,4 @@
-﻿param([string]$Exe=(Join-Path $PSScriptRoot '..\译澈.exe'),[string]$Preview,
+﻿param([string]$Exe=(Join-Path $PSScriptRoot '..\Glossa.exe'),[string]$Preview,
       [ValidateSet('argos','ollama')][string]$Engine='argos',
       [switch]$TestClipboard)
 # Requires the local basic package, an interactive desktop and an available Ctrl+Shift+J.

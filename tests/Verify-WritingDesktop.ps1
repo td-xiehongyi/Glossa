@@ -1,5 +1,5 @@
 ﻿param(
-    [string]$Exe=(Join-Path $PSScriptRoot '../译澈.exe'),
+    [string]$Exe=(Join-Path $PSScriptRoot '..\Glossa.exe'),
     [switch]$MissingModel, [switch]$DefaultHotkeys,
     [string]$Preview, [string]$HostDirectory
 )

@@ -74,7 +74,7 @@ class LocalTranslator : IDisposable {
         status("正在启动本地翻译服务…");
         if(owned==null || owned.HasExited){
             var exe=Executable;
-            if(!File.Exists(exe)) throw new Exception("请在「设置 → 翻译引擎」安装本地模型，或改用基础翻译。");
+            if(!File.Exists(exe)) throw new Exception("请在「设置 → 组件管理」安装本地模型，或改用基础翻译。");
             if (owned != null) owned.Dispose();
             var start=new ProcessStartInfo(exe,"serve"){UseShellExecute=false,CreateNoWindow=true};
             start.EnvironmentVariables["OLLAMA_HOST"]="127.0.0.1:11434";

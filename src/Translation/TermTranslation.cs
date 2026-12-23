@@ -19,7 +19,7 @@ sealed class TermTranslation {
         List<GlossaryEntry> personal;
         try { personal=Glossary.Load(path); }
         catch(Exception) {
-            Warning="个人术语读取失败，请检查「设置 → 术语库」。";
+            Warning="个人术语读取失败，请检查「设置 → 个人术语」。";
             personal=null;
         }
         matches=Glossary.Match(source,target,context,personal);

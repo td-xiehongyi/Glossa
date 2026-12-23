@@ -149,7 +149,7 @@ for raw in sys.stdin.buffer:
         else:
             reply = {"text": translate(request["direction"], request["text"])}
     except ImportError as exc:
-        reply = {"error": "请在「设置 → 翻译引擎」里重新安装基础组件。" + str(exc)}
+        reply = {"error": "请在「设置 → 组件管理」里重新安装基础组件。" + str(exc)}
     except Exception as exc:
         reply = {"error": "本地处理失败：" + str(exc)}
     print(json.dumps(reply, ensure_ascii=True), flush=True)

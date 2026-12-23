@@ -1,4 +1,4 @@
-﻿param([string]$Exe=(Join-Path $PSScriptRoot '..\译澈-术语版.exe'))
+﻿param([string]$Exe=(Join-Path $PSScriptRoot '..\Glossa.exe'))
 # Windows PowerShell 5.1, STA. Load the embedded page without starting the app, hooks or services.
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationFramework,WindowsBase,System.Web.Extensions

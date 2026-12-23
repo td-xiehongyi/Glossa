@@ -209,6 +209,14 @@ internal sealed class ComponentSetup {
         try { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
         catch (IOException) {} catch (UnauthorizedAccessException) {}
     }
+    internal void CleanUnusedGenerations(string activeId) {
+        var parent = Path.Combine(Home, "basic");
+        if (!Directory.Exists(parent)) return;
+        foreach (var dir in Directory.GetDirectories(parent)) {
+            var name = Path.GetFileName(dir);
+            if (!String.Equals(name, activeId, StringComparison.OrdinalIgnoreCase)) RemoveStage(parent, dir);
+        }
+    }
     void Forget(Package p) {
         try { File.Delete(Cached(p)); }
         catch (IOException) {} catch (UnauthorizedAccessException) {}
@@ -236,6 +244,7 @@ internal sealed class ComponentSetup {
             token.ThrowIfCancellationRequested();
             AtomicFile.Save(activeFile, id);
             published = true;
+            CleanUnusedGenerations(id);
             foreach (var p in basic) Forget(p);
             report("基础组件已就绪", 100);
         } finally { if (!published) RemoveStage(parent, stage); }
