@@ -27,8 +27,7 @@
   </LinearGradientBrush>
   <FontFamily x:Key="SettingsIcons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
   <Style x:Key="PageFooter" TargetType="DockPanel">
-   <Setter Property="DockPanel.Dock" Value="Bottom"/>
-   <Setter Property="Margin" Value="26,12,26,24"/>
+   <Setter Property="DockPanel.Dock" Value="Bottom"/><Setter Property="Margin" Value="26,12,26,24"/>
   </Style>
   <Style x:Key="PageSecondary" TargetType="Button">
    <Setter Property="DockPanel.Dock" Value="Right"/>
@@ -129,6 +128,29 @@
    <Setter Property="TextAlignment" Value="Center"/><Setter Property="Margin" Value="0,0,14,0"/>
    <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
+  <DataTemplate x:Key="ShortcutRow">
+   <Button Style="{StaticResource SettingRow}" MinHeight="56">
+    <DockPanel>
+     <TextBlock x:Name="Glyph" Style="{StaticResource RowIcon}"/>
+     <Rectangle x:Name="Frame" Width="21" Height="21" RadiusX="2" RadiusY="2" Margin="3,0,18,0"
+                Stroke="{DynamicResource SettingsBlue}" StrokeThickness="1.7" StrokeDashArray="3,2"/>
+     <StackPanel Width="150" VerticalAlignment="Center">
+      <TextBlock x:Name="Label"/>
+      <TextBlock x:Name="Warning" Text="未启用" FontSize="13" Foreground="{DynamicResource SettingsMuted}"/>
+     </StackPanel>
+     <WrapPanel x:Name="Keys" VerticalAlignment="Center"/>
+    </DockPanel>
+   </Button>
+  </DataTemplate>
+  <DataTemplate x:Key="KeySeparator">
+   <TextBlock Text="+" Width="24" TextAlignment="Center" FontSize="15" VerticalAlignment="Center"/>
+  </DataTemplate>
+  <DataTemplate x:Key="KeyCap">
+   <Border MinWidth="35" Margin="0,2" Padding="12,3,12,4" BorderThickness="1,1,1,1.5" CornerRadius="6"
+           Background="{DynamicResource SettingsKey}" BorderBrush="{DynamicResource SettingsKeyBorder}">
+    <TextBlock Text="{Binding}" FontSize="16" TextAlignment="Center"/>
+   </Border>
+  </DataTemplate>
   <Style x:Key="FeatureState" TargetType="ContentControl">
    <Setter Property="DockPanel.Dock" Value="Right"/>
    <Setter Property="Foreground" Value="{DynamicResource SettingsBlue}"/>
@@ -202,8 +224,6 @@
     <TabItem Header="翻译引擎" x:Name="EngineTab">
      <DockPanel x:Name="EngineFrame" TextElement.FontWeight="Normal" TextElement.FontSize="15">
       <DockPanel.Resources>
-       <Style x:Key="SetupButton" TargetType="Button" BasedOn="{StaticResource PageSecondary}"/>
-       <Style x:Key="InstallButton" TargetType="Button" BasedOn="{StaticResource PageAction}"/>
        <Style x:Key="Detail" TargetType="TextBlock" BasedOn="{StaticResource Explanation}">
         <Setter Property="FontSize" Value="14"/><Setter Property="LineHeight" Value="22"/>
         <Setter Property="Margin" Value="23,5,0,0"/>
@@ -211,10 +231,10 @@
       </DockPanel.Resources>
       <DockPanel Style="{DynamicResource PageFooter}">
        <StackPanel DockPanel.Dock="Right" x:Name="EngineActions" Orientation="Horizontal">
-       <Button x:Name="SaveEngine" Content="保存" Style="{StaticResource SetupButton}"/>
-       <Button x:Name="SkipSetup" Content="暂时跳过" Style="{StaticResource SetupButton}" Margin="0,0,8,0" Visibility="Collapsed"/>
+       <Button x:Name="SaveEngine" Content="保存" Style="{StaticResource PageSecondary}"/>
+       <Button x:Name="SkipSetup" Content="暂时跳过" Style="{StaticResource PageSecondary}" Margin="0,0,8,0" Visibility="Collapsed"/>
        </StackPanel>
-       <Button x:Name="CancelSetup" Content="取消" Style="{StaticResource SetupButton}" Visibility="Collapsed"/>
+       <Button x:Name="CancelSetup" Content="取消" Style="{StaticResource PageSecondary}" Visibility="Collapsed"/>
        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
         <TextBlock x:Name="EngineStatus" TextWrapping="Wrap" LineHeight="21" MaxHeight="84" TextTrimming="CharacterEllipsis"/>
         <ProgressBar x:Name="SetupProgress" Foreground="{DynamicResource SettingsBlue}" Margin="0,7,0,0" Height="6" Visibility="Collapsed" AutomationProperties.Name="组件安装进度"/>
@@ -225,7 +245,7 @@
         <TextBlock x:Name="ManageIntro" Visibility="Collapsed" TextWrapping="Wrap" FontSize="15" LineHeight="24" Margin="0,0,0,18" Text="在此检查、安装或修复组件。可在「翻译」中切换引擎。"/>
         <TextBlock x:Name="SetupIntro" TextWrapping="Wrap" FontSize="15" LineHeight="24" Margin="0,0,0,18" Text="两种引擎均在本机处理文字。选中引擎后，点击保存即可切换。"/>
         <DockPanel LastChildFill="True">
-         <Button x:Name="InstallBasic" Style="{StaticResource InstallButton}" Content="一键安装" MinWidth="108"/>
+         <Button x:Name="InstallBasic" Style="{StaticResource PageAction}" Content="一键安装" MinWidth="108"/>
          <TextBlock x:Name="BasicHeading" Visibility="Collapsed" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="17" Text="基础翻译与截图识别"/>
          <RadioButton x:Name="ArgosChoice" GroupName="Engine" Content="基础翻译 · Argos" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </DockPanel>
@@ -233,7 +253,7 @@
         <TextBlock x:Name="PackStatus" Style="{StaticResource Detail}"/>
         <Border Style="{StaticResource Rule}"/>
         <DockPanel LastChildFill="True">
-         <Button x:Name="InstallModel" Style="{StaticResource SetupButton}" Content="检测中…" MinWidth="108" IsEnabled="False"/>
+         <Button x:Name="InstallModel" Style="{StaticResource PageSecondary}" Content="检测中…" MinWidth="108" IsEnabled="False"/>
          <TextBlock x:Name="ModelHeading" Visibility="Collapsed" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="17" Text="本地模型 · Ollama"/>
          <RadioButton x:Name="OllamaChoice" GroupName="Engine" Content="本地模型 · Ollama" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </DockPanel>
@@ -242,7 +262,7 @@
         <Border Style="{StaticResource Rule}"/>
         <TextBlock x:Name="ComponentNote" Visibility="Collapsed" Style="{StaticResource Explanation}" Text="组件通过自检后启用。重试会复用已校验的下载。"/>
         <DockPanel x:Name="TrialPanel">
-         <Button x:Name="TryEngine" Content="试译" Style="{StaticResource SetupButton}" MinWidth="108"/>
+         <Button x:Name="TryEngine" Content="试译" Style="{StaticResource PageSecondary}" MinWidth="108"/>
          <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
           <TextBlock Text="The library will open tomorrow morning." TextWrapping="Wrap" FontSize="14"/>
           <TextBlock x:Name="TestResult" TextWrapping="Wrap" Margin="0,4,0,0" Text="用所选引擎试译这句话。"/>
@@ -325,8 +345,7 @@
          <Setter Property="Background" Value="{DynamicResource SettingsKey}"/>
          <Setter Property="Foreground" Value="{DynamicResource SettingsInk}"/>
          <Setter Property="BorderBrush" Value="{DynamicResource SettingsKeyBorder}"/>
-         <Setter Property="BorderThickness" Value="1"/>
-         <Setter Property="Padding" Value="9,7"/>
+         <Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="9,7"/>
          <Setter Property="FontSize" Value="16"/>
          <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
           <Border CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">

@@ -1,11 +1,13 @@
 using System;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Collections.Generic;
+using D = System.Drawing;
 
 sealed class ArgosTranslator : IDisposable {
     readonly string Root, Python;
@@ -20,28 +22,28 @@ sealed class ArgosTranslator : IDisposable {
     Process worker;
     bool disposed;
 
-    internal bool RuntimeInstalled { get { return File.Exists(Python); } }
-    internal bool Installed(string direction) {
-        var dir = Path.Combine(Root, "models", direction);
+    internal bool Available(string direction) { return File.Exists(Python) && HasPackage(Root, direction); }
+    internal static bool HasPackage(string root, string direction) {
+        var dir = Path.Combine(root, "models", direction);
         return File.Exists(Path.Combine(dir, "model", "model.bin"))
             && File.Exists(Path.Combine(dir, "model", "config.json"))
             && File.Exists(Path.Combine(dir, "model", "shared_vocabulary.json"))
             && File.Exists(Path.Combine(dir, "sentencepiece.model"));
     }
 
+    static readonly Lazy<string> WorkerCode = new Lazy<string>(() => {
+        using (var stream = typeof(ArgosTranslator).Assembly.GetManifestResourceStream("argos_worker.py"))
+        using (var reader = new BinaryReader(stream))
+            return Convert.ToBase64String(reader.ReadBytes(checked((int)stream.Length)));
+    });
+
     Process GetWorker() {
         lock (sync) {
             if (disposed) throw new ObjectDisposedException("ArgosTranslator");
             if (worker != null && !worker.HasExited) return worker;
-            if (worker != null) { worker.Dispose(); worker = null; }
-            string encoded;
-            using (var resource = typeof(ArgosTranslator).Assembly.GetManifestResourceStream("argos_worker.py"))
-            using (var buffer = new MemoryStream()) {
-                resource.CopyTo(buffer);
-                encoded = Convert.ToBase64String(buffer.ToArray());
-            }
+            CloseWorker();
             // Keep the helper in the executable so portable builds use the matching protocol.
-            var start = new ProcessStartInfo(Python, "-I -B -u -c \"import base64;exec(base64.b64decode('" + encoded + "'))\"") {
+            var start = new ProcessStartInfo(Python, "-I -B -u -c \"import base64;exec(base64.b64decode('" + WorkerCode.Value + "'))\"") {
                 UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Root,
                 RedirectStandardInput = true, RedirectStandardOutput = true,
                 StandardOutputEncoding = Encoding.UTF8
@@ -56,9 +58,17 @@ sealed class ArgosTranslator : IDisposable {
         catch (InvalidOperationException) { }
     }
 
+    // The caller holds sync. A cancelled request may only release its own worker.
+    void CloseWorker() {
+        if (worker == null) return;
+        Stop(worker);
+        worker.Dispose();
+        worker = null;
+    }
+
     public Task<string> Translate(string source, string target, CancellationToken token) {
         var direction = target == "中文" ? "en_zh" : "zh_en";
-        if (!RuntimeInstalled || !Installed(direction))
+        if (!Available(direction))
             throw new InvalidOperationException("缺少 Argos 运行环境或该方向的语言包，请在设置中查看安装状态。");
         return Request(new {direction = direction, text = source}, token);
     }
@@ -66,21 +76,32 @@ sealed class ArgosTranslator : IDisposable {
     internal Task<string> CheckOcr(CancellationToken token) {
         // Test a generated line. Never capture the screen or use the clipboard.
         const int width = 280, height = 80;
-        var pixels = new byte[width * height];
-        using (var image = new System.Drawing.Bitmap(width, height))
-        using (var g = System.Drawing.Graphics.FromImage(image))
-        using (var font = new System.Drawing.Font("Arial", 44, System.Drawing.GraphicsUnit.Pixel)) {
-            g.Clear(System.Drawing.Color.White);
-            g.DrawString("HELLO", font, System.Drawing.Brushes.Black, 15, 10);
-            for (int y = 0; y < height; y++)
-                for (int x = 0; x < width; x++) pixels[y * width + x] = image.GetPixel(x, y).R;
+        using (var image = new D.Bitmap(width, height, D.Imaging.PixelFormat.Format32bppRgb)) {
+            using (var g = D.Graphics.FromImage(image))
+            using (var font = new D.Font("Arial", 44, D.GraphicsUnit.Pixel)) {
+                g.Clear(D.Color.White);
+                g.DrawString("HELLO", font, D.Brushes.Black, 15, 10);
+            }
+            return Recognize(image, token);
         }
-        return Recognize(pixels, width, height, token);
     }
 
-    internal Task<string> Recognize(byte[] pixels, int width, int height, CancellationToken token) {
-        if (width < 1 || height < 1 || pixels == null || (long)width * height != pixels.Length || pixels.Length > 16777216)
+    // The self-test and live OCR share the exact grayscale byte protocol.
+    internal Task<string> Recognize(D.Bitmap bitmap, CancellationToken token) {
+        int width = bitmap.Width, height = bitmap.Height;
+        if ((long)width * height > 16777216)
             throw new ArgumentException("框选区域无效或过大，请重新框选。");
+        var pixels = new byte[width * height];
+        var line = new byte[width * 4];
+        var data = bitmap.LockBits(new D.Rectangle(0,0,width,height), D.Imaging.ImageLockMode.ReadOnly, D.Imaging.PixelFormat.Format32bppRgb);
+        try {
+            for (int y = 0; y < height; y++) {
+                token.ThrowIfCancellationRequested();
+                Marshal.Copy(IntPtr.Add(data.Scan0, y * data.Stride), line, 0, line.Length);
+                for (int x = 0, i = 0; x < width; x++, i += 4)
+                    pixels[y * width + x] = (byte)((line[i] * 29 + line[i+1] * 150 + line[i+2] * 77 + 128) >> 8);
+            }
+        } finally { bitmap.UnlockBits(data); }
         return Request(new {ocr = true, width, height}, token, pixels);
     }
 
@@ -94,8 +115,7 @@ sealed class ArgosTranslator : IDisposable {
                 using (timeout.Token.Register(() => Stop(process))) {
                     try {
                         var json = new JavaScriptSerializer();
-                        var line = json.Serialize(request) + "\n";
-                        var bytes = Encoding.UTF8.GetBytes(line);
+                        var bytes = Encoding.UTF8.GetBytes(json.Serialize(request) + "\n");
                         var input = process.StandardInput.BaseStream;
                         await input.WriteAsync(bytes, 0, bytes.Length, timeout.Token).ConfigureAwait(false);
                         if (pixels != null)
@@ -107,11 +127,8 @@ sealed class ArgosTranslator : IDisposable {
                         if (result.ContainsKey("error")) throw new InvalidOperationException(result["error"]);
                         return result["text"];
                     } finally {
-                        if (timeout.IsCancellationRequested) {
-                            lock (sync) {
-                                if (worker == process) { Stop(process); worker = null; process.Dispose(); }
-                            }
-                        }
+                        if (timeout.IsCancellationRequested)
+                            lock (sync) if (worker == process) CloseWorker();
                         token.ThrowIfCancellationRequested();
                         if (timeout.IsCancellationRequested) throw new TimeoutException(pixels == null ?
                             "Argos 翻译超时，请缩短选区后重试。" : "文字识别超时，请缩小框选区域。");
@@ -122,9 +139,6 @@ sealed class ArgosTranslator : IDisposable {
     }
 
     public void Dispose() {
-        lock (sync) {
-            disposed = true;
-            if (worker != null) { Stop(worker); worker.Dispose(); worker = null; }
-        }
+        lock (sync) { disposed = true; CloseWorker(); }
     }
 }

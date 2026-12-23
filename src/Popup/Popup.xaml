@@ -5,30 +5,42 @@
            TextOptions.TextFormattingMode="Display">
     <DockPanel.Resources>
         <FontFamily x:Key="Symbols">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+        <Style x:Key="CardText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{Binding Foreground,ElementName=Body}"/>
+            <Setter Property="Effect" Value="{Binding Effect,ElementName=Body}"/>
+        </Style>
+        <Style TargetType="Expander">
+            <Setter Property="Foreground" Value="{Binding Foreground,ElementName=Body}"/>
+            <Setter Property="Effect" Value="{Binding Effect,ElementName=Body}"/>
+        </Style>
+        <DataTemplate x:Key="KeySeparator">
+            <TextBlock Text="+" Margin="2,0" VerticalAlignment="Center"/>
+        </DataTemplate>
+        <DataTemplate x:Key="KeyCap">
+            <Border BorderBrush="{DynamicResource CapBorder}" BorderThickness="1,1,1,2" CornerRadius="4" Padding="5,1" VerticalAlignment="Center">
+                <TextBlock Text="{Binding}" FontSize="13" FontWeight="SemiBold"/>
+            </Border>
+        </DataTemplate>
+        <SolidColorBrush x:Key="CapBorder" Color="#93ACC9"/>
         <Style TargetType="Button" x:Key="CardButton">
             <Setter Property="Foreground" Value="#142D49"/>
-            <Setter Property="Margin" Value="0,6,7,0"/>
-            <Setter Property="Padding" Value="11,5"/>
+            <Setter Property="Margin" Value="0,6,7,0"/><Setter Property="Padding" Value="11,5"/>
             <Setter Property="MinHeight" Value="30"/>
             <Setter Property="Background" Value="#ADFFFFFF"/>
             <Setter Property="BorderBrush" Value="#9AB4CDDF"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Chrome" CornerRadius="7" BorderThickness="1"
-                                Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="#438CE1"/></Trigger>
-                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Opacity" Value=".66"/></Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="#235FBD"/></Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+                <Border x:Name="Chrome" CornerRadius="7" BorderThickness="1"
+                        Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}">
+                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="#438CE1"/></Trigger>
+                    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Opacity" Value=".66"/></Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="#235FBD"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}"/>
@@ -41,35 +53,28 @@
         <Style x:Key="Tool" TargetType="Button" BasedOn="{StaticResource CardButton}">
             <Setter Property="FontFamily" Value="{StaticResource Symbols}"/>
             <Setter Property="FontSize" Value="15"/>
-            <Setter Property="Padding" Value="4,2"/>
-            <Setter Property="Margin" Value="0"/>
+            <Setter Property="Padding" Value="4,2"/><Setter Property="Margin" Value="0"/>
             <Setter Property="MinWidth" Value="30"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{Binding Foreground,ElementName=Body}"/>
         </Style>
         <Style x:Key="CopyIcon" TargetType="Button" BasedOn="{StaticResource CardButton}">
-            <Setter Property="Margin" Value="8,0,0,0"/>
-            <Setter Property="Padding" Value="6,3"/>
-            <Setter Property="MinWidth" Value="32"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="ContentTemplate">
-                <Setter.Value>
-                    <DataTemplate>
-                        <Grid>
-                            <TextBlock x:Name="Icon" FontFamily="{StaticResource Symbols}" FontSize="16" Text="&#xE8C8;"/>
-                            <TextBlock x:Name="Feedback" Text="{Binding}" Visibility="Collapsed"/>
-                        </Grid>
-                        <DataTemplate.Triggers>
-                            <DataTrigger Binding="{Binding}" Value="已复制"><Setter TargetName="Icon" Property="Text" Value="&#xE73E;"/></DataTrigger>
-                            <DataTrigger Binding="{Binding}" Value="重试中…"><Setter TargetName="Icon" Property="Text" Value="&#xE72C;"/></DataTrigger>
-                            <DataTrigger Binding="{Binding}" Value="剪贴板忙"><Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/><Setter TargetName="Feedback" Property="Visibility" Value="Visible"/></DataTrigger>
-                            <DataTrigger Binding="{Binding}" Value="请重新复制"><Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/><Setter TargetName="Feedback" Property="Visibility" Value="Visible"/></DataTrigger>
-                            <DataTrigger Binding="{Binding}" Value="复制失败"><Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/><Setter TargetName="Feedback" Property="Visibility" Value="Visible"/></DataTrigger>
-                        </DataTemplate.Triggers>
-                    </DataTemplate>
-                </Setter.Value>
-            </Setter>
+            <Setter Property="Margin" Value="8,0,0,0"/><Setter Property="Padding" Value="6,3"/>
+            <Setter Property="MinWidth" Value="32"/><Setter Property="FontSize" Value="13"/>
+            <Setter Property="ContentTemplate"><Setter.Value><DataTemplate>
+                <Grid>
+                    <TextBlock x:Name="Icon" FontFamily="{StaticResource Symbols}" FontSize="16" Text="&#xE8C8;"/>
+                    <TextBlock x:Name="Feedback" Text="{Binding}" Visibility="Collapsed"/>
+                </Grid>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding}" Value="已复制"><Setter TargetName="Icon" Property="Text" Value="&#xE73E;"/></DataTrigger>
+                    <DataTrigger Binding="{Binding}" Value="重试中…"><Setter TargetName="Icon" Property="Text" Value="&#xE72C;"/></DataTrigger>
+                    <DataTrigger Binding="{Binding}" Value="剪贴板忙"><Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/><Setter TargetName="Feedback" Property="Visibility" Value="Visible"/></DataTrigger>
+                    <DataTrigger Binding="{Binding}" Value="请重新复制"><Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/><Setter TargetName="Feedback" Property="Visibility" Value="Visible"/></DataTrigger>
+                    <DataTrigger Binding="{Binding}" Value="复制失败"><Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/><Setter TargetName="Feedback" Property="Visibility" Value="Visible"/></DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate></Setter.Value></Setter>
         </Style>
         <DataTemplate x:Key="CopyLabel">
             <StackPanel Orientation="Horizontal">
@@ -81,11 +86,10 @@
             <Setter Property="Visibility" Value="Collapsed"/>
             <Setter Property="BorderBrush" Value="#709BB7D3"/>
             <Setter Property="BorderThickness" Value="0,1,0,0"/>
-            <Setter Property="Padding" Value="0,11,0,0"/>
-            <Setter Property="Margin" Value="0,12,0,0"/>
+            <Setter Property="Padding" Value="0,11,0,0"/><Setter Property="Margin" Value="0,12,0,0"/>
         </Style>
     </DockPanel.Resources>
-    <Path x:Name="Tip" DockPanel.Dock="Top" HorizontalAlignment="Left" Width="20" Height="10"
+    <Path x:Name="Tip" RenderTransformOrigin="0.5,0.5" DockPanel.Dock="Top" HorizontalAlignment="Left" Width="20" Height="10"
           Fill="#F1F7FBFD" Stroke="#BCD4DF" Data="M 0,10 L 10,0.8 L 20,10"/>
     <Border x:Name="Surface" CornerRadius="12" BorderThickness="1">
         <Border.Background>
@@ -108,13 +112,13 @@
                     CornerRadius="11,11,0,0" Padding="17,6,8,6">
                 <DockPanel LastChildFill="False">
                     <StackPanel x:Name="HeaderActions" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
-                        <Button x:Name="Pin" Style="{StaticResource Tool}" Content="&#xE718;" ToolTip="固定卡片" AutomationProperties.Name="固定卡片"/>
-                        <Button x:Name="CloseCard" Style="{StaticResource Tool}" Content="&#xE711;" ToolTip="关闭" AutomationProperties.Name="关闭卡片"/>
+                        <Button x:Name="Pin" Focusable="False" Style="{StaticResource Tool}" Content="&#xE718;" ToolTip="固定卡片" AutomationProperties.Name="固定卡片"/>
+                        <Button x:Name="CloseCard" Focusable="False" Style="{StaticResource Tool}" Content="&#xE711;" ToolTip="关闭" AutomationProperties.Name="关闭卡片"/>
                     </StackPanel>
                     <TextBlock x:Name="HeadingIcon" FontFamily="{StaticResource Symbols}" Text="&#xE8C1;" FontSize="18"
                                Foreground="#1565CA" Margin="0,0,10,0" VerticalAlignment="Center"/>
                     <TextBlock x:Name="TitleBlock" Text="划词翻译" FontSize="16" FontWeight="SemiBold"
-                               VerticalAlignment="Center" Foreground="{Binding Foreground,ElementName=Body}" Effect="{Binding Effect,ElementName=Body}"/>
+                               VerticalAlignment="Center" Style="{StaticResource CardText}"/>
                     <Border x:Name="DirectionBox" BorderBrush="#778598B2" BorderThickness="1,0,0,0" Margin="12,0,0,0" VerticalAlignment="Center">
                         <Button x:Name="Direction" Content="英 → 中" Style="{StaticResource Tool}" Padding="8,1"
                                 FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="13" MinHeight="22" ToolTip="切换翻译方向"/>
@@ -132,20 +136,17 @@
                 <ScrollViewer x:Name="Scroll" MaxHeight="260" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
                         <TextBlock x:Name="SourceWord" FontWeight="SemiBold" Visibility="Collapsed" FontSize="19" Margin="0,0,0,4"
-                                   TextWrapping="Wrap" Foreground="{Binding Foreground,ElementName=Body}" Effect="{Binding Effect,ElementName=Body}"/>
+                                   TextWrapping="Wrap" Style="{StaticResource CardText}"/>
                         <DockPanel>
                             <Button x:Name="InlineCopy" DockPanel.Dock="Right" Style="{StaticResource CopyIcon}" Content="复制"
                                     ToolTip="复制译文" AutomationProperties.Name="复制译文" Visibility="Collapsed" VerticalAlignment="Center"/>
                             <TextBlock x:Name="Body" TextWrapping="Wrap" FontSize="17" LineHeight="26"/>
                         </DockPanel>
                         <DockPanel x:Name="ReasonRow" Margin="0,14,0,6" Visibility="Collapsed">
-                            <TextBlock FontFamily="{StaticResource Symbols}" Text="&#xE946;" FontSize="15" Margin="0,4,8,0"
-                                       Foreground="{Binding Foreground,ElementName=Body}" Effect="{Binding Effect,ElementName=Body}" Opacity=".85"/>
-                            <TextBlock x:Name="WritingReason" TextWrapping="Wrap" FontSize="15" LineHeight="23"
-                                       Foreground="{Binding Foreground,ElementName=Body}" Effect="{Binding Effect,ElementName=Body}"/>
+                            <TextBlock FontFamily="{StaticResource Symbols}" Text="&#xE946;" FontSize="15" Margin="0,4,8,0" Style="{StaticResource CardText}" Opacity=".85"/>
+                            <TextBlock x:Name="WritingReason" TextWrapping="Wrap" FontSize="15" LineHeight="23" Style="{StaticResource CardText}"/>
                         </DockPanel>
-                        <Expander x:Name="TermList" Visibility="Collapsed" Header="术语参考" FontSize="14" Margin="0,10,0,0"
-                                  Foreground="{Binding Foreground,ElementName=Body}" Effect="{Binding Effect,ElementName=Body}">
+                        <Expander x:Name="TermList" Visibility="Collapsed" Header="术语参考" FontSize="14" Margin="0,10,0,0">
                             <TextBlock x:Name="TermDetails" TextWrapping="Wrap" Margin="3,4,0,2" LineHeight="23"/>
                         </Expander>
                         <DockPanel x:Name="OcrSection" Margin="0,16,0,0" Visibility="Collapsed">
@@ -153,21 +154,18 @@
                                     Content="复制原文" ToolTip="复制原文" AutomationProperties.Name="复制原文"
                                     Background="Transparent" BorderBrush="Transparent" Foreground="{Binding Foreground,ElementName=Body}" Effect="{Binding Effect,ElementName=Body}"
                                     VerticalAlignment="Bottom"/>
-                            <Expander x:Name="OcrSource" Header="识别原文" FontSize="14" Foreground="{Binding Foreground,ElementName=Body}" Effect="{Binding Effect,ElementName=Body}">
-                                <TextBlock x:Name="OcrBody" Margin="2,6,0,3" FontSize="16" TextWrapping="Wrap" LineHeight="23"
-                                           Foreground="{Binding Foreground,ElementName=Body}" Effect="{Binding Effect,ElementName=Body}"/>
+                            <Expander x:Name="OcrSource" Header="识别原文" FontSize="14">
+                                <TextBlock x:Name="OcrBody" Margin="2,6,0,3" FontSize="16" TextWrapping="Wrap" LineHeight="23" Style="{StaticResource CardText}"/>
                             </Expander>
                         </DockPanel>
                     </StackPanel>
                 </ScrollViewer>
-                <TextBlock x:Name="ContextStatus" FontSize="13" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed"
-                           Foreground="{Binding Foreground,ElementName=Body}" Effect="{Binding Effect,ElementName=Body}"/>
+                <TextBlock x:Name="ContextStatus" FontSize="13" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" Style="{StaticResource CardText}"/>
                 <Border x:Name="ContextBar" Style="{StaticResource Footer}" Margin="0,9,0,0" Padding="0,7,0,0">
                     <DockPanel>
                         <Button x:Name="ContextAction" DockPanel.Dock="Right" Content="结合上下文" FontSize="13" Focusable="False"
                                 Margin="5,0,0,0" MinHeight="27" Padding="10,3"/>
-                        <TextBlock x:Name="TermOrigin" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" Opacity=".85"
-                                   Foreground="{Binding Foreground,ElementName=Body}" Effect="{Binding Effect,ElementName=Body}"/>
+                        <TextBlock x:Name="TermOrigin" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" Opacity=".85" Style="{StaticResource CardText}"/>
                     </DockPanel>
                 </Border>
                 <Border x:Name="ShotFooter" Style="{StaticResource Footer}">
@@ -182,7 +180,8 @@
                     <WrapPanel>
                         <Button x:Name="WritingCopy" ContentTemplate="{StaticResource CopyLabel}" Content="复制建议"
                                 Focusable="False" Margin="0,0,7,0" Padding="10,4" FontSize="14"/>
-                        <StackPanel x:Name="WritingKeys" Orientation="Horizontal" VerticalAlignment="Center" Height="31" Margin="6,0,0,0"/>
+                        <StackPanel x:Name="WritingKeys" Orientation="Horizontal" VerticalAlignment="Center" Height="31" Margin="6,0,0,0"
+                                    TextElement.Foreground="{Binding Foreground,ElementName=Body}"/>
                     </WrapPanel>
                 </Border>
                 <WrapPanel x:Name="Actions"/>

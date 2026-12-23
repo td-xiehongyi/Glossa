@@ -51,12 +51,14 @@ public static class Glossary {
         catch (Exception ex) { throw new InvalidDataException("个人术语文件格式有误，请先备份并修复原文件。", ex); }
     }
 
-    public static void Save(string path, IEnumerable<GlossaryEntry> entries) {
+    public static void Save(string path, IEnumerable<GlossaryEntry> entries) { SaveEntries(path, entries); }
+    internal static List<GlossaryEntry> SaveEntries(string path, IEnumerable<GlossaryEntry> entries) {
         var items = Validate(entries);
         // Never overwrite a broken glossary with an empty list after a failed read.
         Load(path);
         try {
-            ComponentSetup.Save(Path.GetFullPath(path), new JavaScriptSerializer().Serialize(items));
+            AtomicFile.Save(Path.GetFullPath(path), new JavaScriptSerializer().Serialize(items));
+            return items;
         } catch (Exception ex) { throw new IOException("保存失败，请检查文件权限、词库大小和磁盘空间。", ex); }
     }
 
@@ -148,9 +150,7 @@ public static class Glossary {
         }
     }
 
-    static bool Identifier(char c) {
-        return c == '_' || (Char.IsLetterOrDigit(c) && (c < '\u3400' || c > '\u9fff'));
-    }
+    static bool Identifier(char c) { return c == '_' || (Char.IsLetterOrDigit(c) && (c < '\u3400' || c > '\u9fff')); }
 
     // Match literal terms, including C++, .NET and C#. Keep offsets in the original
     // UTF-16 string even when a phrase spans several spaces in an OCR result.
@@ -171,27 +171,34 @@ public static class Glossary {
         return end;
     }
 
+    // Group once per direction; the built-in vocabulary cannot change during a session.
+    static readonly ILookup<char,Term> English = Index(BuiltIn, true), Chinese = Index(BuiltIn, false);
+    static ILookup<char,Term> Index(IEnumerable<Term> terms, bool toChinese) {
+        return terms.OrderByDescending(x => x.Key(toChinese).Length)
+            .ToLookup(x => Char.ToUpperInvariant(x.Key(toChinese)[0]));
+    }
+
     public static GlossaryMatch[] Match(string source, string target, string context, IEnumerable<GlossaryEntry> personal) {
         if (String.IsNullOrWhiteSpace(source) || (target != "中文" && target != "英文")) return new GlossaryMatch[0];
         bool toChinese = target == "中文";
         var hits = new List<GlossaryMatch>();
         var used = new bool[source.Length];
-        if (personal != null) {
+        var list = personal as ICollection<GlossaryEntry>;
+        if (personal != null && (list == null || list.Count > 0)) {
             // Multiple English terms can share one translation. Reserve their span
             // without guessing a reverse translation or falling back to a built-in.
             var terms = personal.GroupBy(x => toChinese ? x.English : x.Chinese, StringComparer.OrdinalIgnoreCase)
-                .Select(group => !toChinese && group.Skip(1).Any() ? new Term(null, group.Key)
+                .Select(group => !toChinese && group.Count()>1 ? new Term(null, group.Key)
                     : new Term(group.First().English, group.First().Chinese));
-            Scan(source, context, toChinese, terms, true, used, hits);
+            Scan(source, context, toChinese, Index(terms,toChinese), true, used, hits);
         }
-        Scan(source, context, toChinese, BuiltIn, false, used, hits);
+        Scan(source, context, toChinese, toChinese ? English : Chinese, false, used, hits);
         return hits.OrderBy(x => x.Start).ToArray();
     }
 
-    static void Scan(string source, string context, bool toChinese, IEnumerable<Term> terms, bool personal,
-        bool[] used, List<GlossaryMatch> hits) {
-        var byInitial = terms.OrderByDescending(x => x.Key(toChinese).Length)
-            .ToLookup(x => Char.ToUpperInvariant(x.Key(toChinese)[0]));
+    static void Scan(string source, string context, bool toChinese, ILookup<char,Term> byInitial,
+        bool personal, bool[] used, List<GlossaryMatch> hits) {
+        if (byInitial.Count == 0) return;
         for (int i = 0; i < source.Length; i++) {
             if (used[i]) continue;
             foreach (var term in byInitial[Char.ToUpperInvariant(source[i])]) {

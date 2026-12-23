@@ -35,11 +35,10 @@ internal sealed class EnglishProofreading {
         if(String.IsNullOrWhiteSpace(sentence)) return WritingMode.Idle;
         var prose=Literal.Replace(sentence," ");
         int han=Han.Matches(prose).Count;
-        var words=Words.Matches(prose).Cast<Match>().Select(m=>m.Value).ToArray();
+        var words=Values(Words,prose).ToArray();
         if(han==0) {
-            if(words.Length==0 || (words.Length==1 && (words[0].Length<2 || FixedToken.IsMatch(words[0]))))
-                return WritingMode.Idle;
-            return WritingMode.Proofread;
+            bool fragment=words.Length==0 || (words.Length==1 && (words[0].Length<2 || FixedToken.IsMatch(words[0])));
+            return fragment ? WritingMode.Idle : WritingMode.Proofread;
         }
         int english=words.Count(w=>!FixedToken.IsMatch(w));
         if(english==0) return WritingMode.Translate;
@@ -49,9 +48,7 @@ internal sealed class EnglishProofreading {
         if(han>=english*2 && han>=3) return WritingMode.Translate;
         return WritingMode.Choose;
     }
-    internal static bool Mixed(string sentence) {
-        return Han.IsMatch(sentence) && Words.IsMatch(sentence);
-    }
+    internal static bool Mixed(string sentence) { return Han.IsMatch(sentence) && Words.IsMatch(sentence); }
 
     readonly string original,masked,prefix;
     readonly List<string> names=new List<string>();
@@ -72,8 +69,8 @@ internal sealed class EnglishProofreading {
             messages=new[]{new {role="system",content=Instruction},new {role="user",content=masked}},
             options=new {temperature=0,num_ctx=4096,num_predict=Math.Min(2048,Math.Max(256,masked.Length+100))}};
     }
-    static string[] Values(Regex pattern,string text) {
-        return pattern.Matches(text).Cast<Match>().Select(m=>m.Value).ToArray();
+    static IEnumerable<string> Values(Regex pattern,string text) {
+        return pattern.Matches(text).Cast<Match>().Select(m=>m.Value);
     }
     internal WritingSuggestion Parse(string json) {
         Dictionary<string,object> fields;
@@ -85,7 +82,7 @@ internal sealed class EnglishProofreading {
            !fields.TryGetValue("explanation",out reason) || !(reason is string)) throw InvalidResponse();
         var answer=(string)value;
         if(String.IsNullOrWhiteSpace(answer)) return null;
-        if(answer.Length>8000 || answer.Any(char.IsControl) || answer.IndexOfAny(new[]{'\u2028','\u2029'})>=0)
+        if(!DraftSentence.ValidReplacement(answer) || answer.IndexOfAny(new[]{'\u2028','\u2029'})>=0)
             throw InvalidResponse();
         answer=answer.Trim();
         if(answer==masked) return null;
@@ -134,49 +131,53 @@ internal sealed class EnglishProofreading {
         while(i<a.Length && a[i]==b[i]) i++;
         return i+1<a.Length && a[i]==b[i+1] && a[i+1]==b[i] && a.Substring(i+2)==b.Substring(i+2);
     }
-    static Exception InvalidResponse() {
-        return new InvalidDataException("本地模型没有返回有效的单句建议，请重试。");
+    static Exception InvalidResponse() { return new InvalidDataException("本地模型没有返回有效的单句建议，请重试。"); }
+
+    static string Span(string text,MatchCollection tokens,int first,int end) {
+        if(first==end) return "";
+        var last=tokens[end-1];
+        return text.Substring(tokens[first].Index,last.Index+last.Length-tokens[first].Index);
     }
 
     // Align words, not UTF-16 characters. Only the clean corrected string is ever typed.
     static List<WritingSuggestion.Change> Changes(string before,string after) {
-        var a=Token.Matches(before);
-        var b=Token.Matches(after);
+        MatchCollection a=Token.Matches(before), b=Token.Matches(after);
         if(a.Count>512 || b.Count>512) return null;
         // Align case-insensitively for the rewrite guard. Preserve the original
         // spelling and offsets in the diff so capitalization is still highlighted.
         var source=a.Cast<Match>().Select(m=>m.Value).ToArray();
         var target=b.Cast<Match>().Select(m=>m.Value).ToArray();
         var same=StringComparer.OrdinalIgnoreCase;
-        var common=new int[a.Count+1,b.Count+1];
+        // The 512-token limit also bounds every LCS length.
+        var common=new ushort[a.Count+1,b.Count+1];
         for(int x=a.Count-1;x>=0;x--)
             for(int y=b.Count-1;y>=0;y--)
-                common[x,y]=same.Equals(source[x],target[y]) ? 1+common[x+1,y+1] : Math.Max(common[x+1,y],common[x,y+1]);
+                common[x,y]=same.Equals(source[x],target[y]) ? (ushort)(1+common[x+1,y+1]) : Math.Max(common[x+1,y],common[x,y+1]);
         var result=new List<WritingSuggestion.Change>();
         int i=0,j=0,sharedWords=0;
         while(i<a.Count || j<b.Count) {
-            if(i<a.Count && j<b.Count && source[i]==target[j]) {
-                if(Words.IsMatch(source[i])) sharedWords++;
-                i++; j++; continue;
-            }
             int left=i,right=j;
             while(i<a.Count || j<b.Count) {
                 if(i<a.Count && j<b.Count && same.Equals(source[i],target[j])) {
                     if(source[i]==target[j]) break;
                     if(Words.IsMatch(source[i])) sharedWords++;
-                    i++; j++; continue;
-                }
-                if(j==b.Count || (i<a.Count && common[i+1,j]>=common[i,j+1])) i++;
+                    i++; j++;
+                } else if(j==b.Count || (i<a.Count && common[i+1,j]>=common[i,j+1])) i++;
                 else j++;
             }
-            int start=right<b.Count?b[right].Index:after.Length;
-            var oldText=left==i ? "" : before.Substring(a[left].Index,a[i-1].Index+a[i-1].Length-a[left].Index);
-            var newText=right==j ? "" : after.Substring(start,b[j-1].Index+b[j-1].Length-start);
-            result.Add(new WritingSuggestion.Change {Start=start,Length=newText.Length,Before=oldText,After=newText});
+            if(left!=i || right!=j) {
+                int start=right<b.Count ? b[right].Index : after.Length;
+                string oldText=Span(before,a,left,i), newText=Span(after,b,right,j);
+                result.Add(new WritingSuggestion.Change {Start=start,Length=newText.Length,Before=oldText,After=newText});
+            }
+            // An exactly matching token separates two highlighted runs.
+            if(i<a.Count) {
+                if(Words.IsMatch(source[i])) sharedWords++;
+                i++; j++;
+            }
         }
         // Decline wholesale rewrites even if the model supplied a syntactically valid response.
         int total=Math.Max(Words.Matches(before).Count,Words.Matches(after).Count);
-        if(total>1 && sharedWords*3<total) return null;
-        return result;
+        return total>1 && sharedWords*3<total ? null : result;
     }
 }

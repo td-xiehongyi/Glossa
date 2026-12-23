@@ -129,6 +129,8 @@ public static class WritingHarness {
             if(!GetPhysicalCursorPos(out actual) || actual.X!=x || actual.Y!=y || WindowFromPhysicalPoint(hit)!=hwnd)
                 throw new Exception("Test control moved");
             mouse_event(2,0,0,0,UIntPtr.Zero); mouse_event(4,0,0,0,UIntPtr.Zero);
+            // Let the other WPF dispatcher process the click before restoring the pointer.
+            System.Threading.Thread.Sleep(80);
         } finally {
             if(GetPhysicalCursorPos(out actual) && actual.X==x && actual.Y==y)
                 SetPhysicalCursorPos(previous.X,previous.Y);

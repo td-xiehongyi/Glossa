@@ -6,17 +6,11 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Xml.Serialization;
-using System.Windows.Markup;
-
 
 public class GlassAppearance {
-    public int Rgb = 0xEFF7FF;
-    public int Transparency = 26;
+    public int Rgb = 0xEFF7FF, Transparency = 26;
     public bool Blur = true;
-    public int Gradient = 35;
-    public int Highlight = 90;
-    public int Radius = 12;
-    public int Shadow = 22;
+    public int Gradient = 35, Highlight = 90, Radius = 12, Shadow = 22;
 
     internal static GlassAppearance Load(string path){
         if(File.Exists(path)){
@@ -32,10 +26,9 @@ public class GlassAppearance {
     }
     static bool Percent(int n){return n>=0 && n<=100;}
     internal void Save(string path){
-        Directory.CreateDirectory(Path.GetDirectoryName(path));
-        string temp=path+".tmp";
-        using(var f=File.Create(temp))new XmlSerializer(typeof(GlassAppearance)).Serialize(f,this);
-        if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
+        AtomicFile.Write(path, temp => {
+            using(var file=File.Create(temp)) new XmlSerializer(typeof(GlassAppearance)).Serialize(file,this);
+        });
     }
 
     static Color Mix(Color color, Color target,double strength){
@@ -48,6 +41,13 @@ public class GlassAppearance {
         return .2126*color.ScR + .7152*color.ScG + .0722*color.ScB;
     }
     internal void Apply(Border face,System.Windows.Shapes.Path tip,TextBlock body){
+        if(SystemParameters.HighContrast) {
+            face.Background=tip.Fill=SystemColors.WindowBrush;
+            face.BorderBrush=tip.Stroke=body.Foreground=SystemColors.WindowTextBrush;
+            face.Find<Border>("HeaderBand").Background=SystemColors.WindowBrush;
+            face.Find<TextBlock>("HeadingIcon").Foreground=SystemColors.WindowTextBrush;
+            return;
+        }
         Color color=Color.FromRgb((byte)(Rgb>>16),(byte)(Rgb>>8),(byte)Rgb);
         var fill=((LinearGradientBrush)face.Background).Clone();
         fill.GradientStops[0].Color=Mix(color,Colors.White,Gradient/100.0);
@@ -101,16 +101,15 @@ public class GlassAppearance {
     }
     internal DockPanel CreatePage(Window w,string path,Action<GlassAppearance> saved){
         var draft=(GlassAppearance)MemberwiseClone();
-        DockPanel panel,sample;
-        using(var stream=typeof(App).Assembly.GetManifestResourceStream("Preview.xaml"))panel=(DockPanel)XamlReader.Load(stream);
-        using(var stream=typeof(App).Assembly.GetManifestResourceStream("Popup.xaml"))sample=(DockPanel)XamlReader.Load(stream);
+        var panel=View.Load<DockPanel>("Preview.xaml");
+        var sample=View.Load<DockPanel>("Popup.xaml");
         sample.MaxWidth=384;
         sample.Margin=new Thickness(26,5,26,18);
-        var slot=(Grid)panel.FindName("PreviewSlot");
+        var slot=panel.Find<Grid>("PreviewSlot");
         slot.Children.Add(sample);
-        var face=(Border)sample.FindName("Surface");
+        var face=sample.Find<Border>("Surface");
         // Keep the panel opaque around the live desktop sample, including its rounded corners.
-        var mat=(Border)panel.FindName("PreviewMat");
+        var mat=panel.Find<Border>("PreviewMat");
         var outer=new RectangleGeometry();
         var cutout=new RectangleGeometry();
         mat.Clip=new CombinedGeometry(GeometryCombineMode.Exclude,outer,cutout);
@@ -124,13 +123,13 @@ public class GlassAppearance {
                 cutout.RadiusX=cutout.RadiusY=face.CornerRadius.TopLeft;
         };
         slot.LayoutUpdated+=(s,e)=>shapePreview();
-        var tip=(System.Windows.Shapes.Path)sample.FindName("Tip");
+        var tip=sample.Find<System.Windows.Shapes.Path>("Tip");
         tip.Margin=new Thickness(20,0,0,0);
-        var body=(TextBlock)sample.FindName("Body");
-        var word=(TextBlock)sample.FindName("SourceWord");
+        var body=sample.Find<TextBlock>("Body");
+        var word=sample.Find<TextBlock>("SourceWord");
         word.Text="Inference";word.Visibility=Visibility.Visible;
         body.Text="推理";body.FontSize=27;body.LineHeight=36;body.FontWeight=FontWeights.Bold;
-        var direction=(Button)sample.FindName("Direction");
+        var direction=sample.Find<Button>("Direction");
         direction.Focusable=direction.IsHitTestVisible=false;
         sample.Cursor=System.Windows.Input.Cursors.SizeAll;
         sample.ToolTip="拖动可更换预览位置";
@@ -138,9 +137,8 @@ public class GlassAppearance {
             if(w.WindowState==WindowState.Normal && e.LeftButton==System.Windows.Input.MouseButtonState.Pressed)
                 w.DragMove();
         };
-        var basic=(StackPanel)panel.FindName("Basic");
-        var advanced=(StackPanel)panel.FindName("Advanced");
-        var save=(Button)panel.FindName("SaveButton");
+        var basic=panel.Find<StackPanel>("Basic");
+        var advanced=panel.Find<StackPanel>("Advanced");
         var align=PopupGlass.Attach(w,face,()=>draft.Blur && face.IsVisible);
         var colors=new StackPanel();
         var swatch=new Border{Width=24,Height=18,CornerRadius=new CornerRadius(4),Margin=new Thickness(0,0,9,0),BorderThickness=new Thickness(1)};
@@ -175,7 +173,7 @@ public class GlassAppearance {
         var highlight=AddSlider(advanced,"边缘高光",Highlight,100,"%");
         var radius=AddSlider(advanced,"圆角大小",Radius,24," DIP");
         var shadow=AddSlider(advanced,"阴影强度",Shadow,100,"%");
-        var status=(TextBlock)panel.FindName("Status");
+        var status=panel.Find<TextBlock>("Status");
         Action refreshPreview=()=>{
             status.Text="";
             draft.Rgb=((int)red.Value<<16)|((int)green.Value<<8)|(int)blue.Value;
@@ -184,13 +182,8 @@ public class GlassAppearance {
             draft.Transparency=(int)transparency.Value;draft.Blur=blur.IsChecked==true;
             draft.Gradient=(int)gradient.Value;draft.Highlight=(int)highlight.Value;
             draft.Radius=(int)radius.Value;draft.Shadow=(int)shadow.Value;
-            if(SystemParameters.HighContrast){
-                face.Background=tip.Fill=SystemColors.WindowBrush;
-                face.BorderBrush=tip.Stroke=body.Foreground=SystemColors.WindowTextBrush;
-                ((Border)sample.FindName("HeaderBand")).Background=SystemColors.WindowBrush;
-                ((TextBlock)sample.FindName("HeadingIcon")).Foreground=SystemColors.WindowTextBrush;
-            }else{
-                draft.Apply(face,tip,body);
+            draft.Apply(face,tip,body);
+            if(!SystemParameters.HighContrast){
                 shapePreview();
                 if(align!=null)align();
             }
@@ -199,7 +192,7 @@ public class GlassAppearance {
             slider.ValueChanged+=(s,e)=>refreshPreview();
         blur.Checked+=(s,e)=>refreshPreview();blur.Unchecked+=(s,e)=>refreshPreview();
         refreshPreview();
-        ((Button)panel.FindName("ResetButton")).Click+=(s,e)=>{
+        panel.OnClick("ResetButton",()=>{
             var defaults=new GlassAppearance();
             red.Value=(defaults.Rgb>>16)&255;
             green.Value=(defaults.Rgb>>8)&255;
@@ -210,12 +203,12 @@ public class GlassAppearance {
             highlight.Value=defaults.Highlight;
             radius.Value=defaults.Radius;
             shadow.Value=defaults.Shadow;
-        };
-        save.Click+=(s,e)=>{
+        });
+        panel.OnClick("SaveButton",()=>{
             try{draft.Save(path);saved((GlassAppearance)draft.MemberwiseClone());status.Text="外观已保存。";}
             catch(IOException ex){MessageBox.Show(w,ex.Message,"无法保存外观");}
             catch(UnauthorizedAccessException ex){MessageBox.Show(w,ex.Message,"无法保存外观");}
-        };
+        });
         return panel;
     }
 }

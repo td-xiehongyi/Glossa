@@ -7,62 +7,50 @@ using System.Windows.Controls;
 using State = LocalTranslator.Availability;
 
 partial class App {
-    string WelcomePath { get { return Path.Combine(Path.GetDirectoryName(config), "welcome-v1.txt"); } }
-    bool NeedsWelcome { get { return !File.Exists(EnginePath) && !File.Exists(WelcomePath); } }
-
-    void SelectEngine(bool basic) {
-        ComponentSetup.Save(EnginePath, basic ? "argos" : "ollama");
-        if (useArgos && !basic) ReloadArgos();
-        useArgos = basic;
-    }
-    void ReloadArgos() {
-        argos.Dispose();
-        argos = new ArgosTranslator(components.TranslationRoot);
-    }
-
     sealed class EnginePanel {
         readonly App app;
         readonly Window window;
-        readonly Button install, model, cancel, skip, save, test;
+        readonly Button install, model, cancel, skip, save, test, translationRow;
         readonly RadioButton basicChoice, modelChoice;
         readonly TextBlock intro, packInfo, modelInfo, status, result;
         readonly ProgressBar progress;
         readonly TabItem home;
         readonly ContentControl translation, recognition, proofreading;
-        readonly Button translationRow;
         readonly Style primary, secondary;
         readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         CancellationTokenSource running;
         State? state;
-        bool welcome, closed, closeAfterCancel, detecting, repair;
-        int detection;
+        readonly bool welcome;
+        bool closed, closeAfterCancel, detecting, repair;
 
         internal EnginePanel(App app, Window window, Border shell, bool welcome) {
             this.app = app;
             this.window = window;
             this.welcome = welcome;
-            var styles = ((DockPanel)shell.FindName("EngineFrame")).Resources;
-            primary = (Style)styles["InstallButton"];
-            secondary = (Style)styles["SetupButton"];
-            install = (Button)shell.FindName("InstallBasic");
-            model = (Button)shell.FindName("InstallModel");
-            cancel = (Button)shell.FindName("CancelSetup");
-            skip = (Button)shell.FindName("SkipSetup");
-            save = (Button)shell.FindName("SaveEngine");
-            test = (Button)shell.FindName("TryEngine");
-            basicChoice = (RadioButton)shell.FindName("ArgosChoice");
-            modelChoice = (RadioButton)shell.FindName("OllamaChoice");
-            intro = (TextBlock)shell.FindName("SetupIntro");
-            packInfo = (TextBlock)shell.FindName("PackStatus");
-            modelInfo = (TextBlock)shell.FindName("ModelStatus");
-            status = (TextBlock)shell.FindName("EngineStatus");
-            result = (TextBlock)shell.FindName("TestResult");
-            progress = (ProgressBar)shell.FindName("SetupProgress");
-            home = (TabItem)shell.FindName("HomeTab");
-            translation = (ContentControl)shell.FindName("TranslationState");
-            recognition = (ContentControl)shell.FindName("RecognitionState");
-            proofreading = (ContentControl)shell.FindName("ProofreadingState");
-            translationRow = (Button)shell.FindName("TranslationRow");
+            primary = (Style)shell.Resources["PageAction"];
+            secondary = (Style)shell.Resources["PageSecondary"];
+            install = shell.OnClick("InstallBasic", () => Run(InstallBasic, install));
+            model = shell.OnClick("InstallModel", () => Run(PrepareModel, model));
+            test = shell.OnClick("TryEngine", () => Run(TryEngine, test));
+            cancel = shell.OnClick("CancelSetup", Cancel);
+            save = shell.OnClick("SaveEngine", Save);
+            skip = shell.OnClick("SkipSetup", () => {
+                try { AtomicFile.Save(app.WelcomePath, "skipped"); window.Close(); }
+                catch (Exception ex) { status.Text = "无法记住选择。" + ex.Message; }
+            });
+            basicChoice = shell.Find<RadioButton>("ArgosChoice");
+            modelChoice = shell.Find<RadioButton>("OllamaChoice");
+            intro = shell.Find<TextBlock>("SetupIntro");
+            packInfo = shell.Find<TextBlock>("PackStatus");
+            modelInfo = shell.Find<TextBlock>("ModelStatus");
+            status = shell.Find<TextBlock>("EngineStatus");
+            result = shell.Find<TextBlock>("TestResult");
+            progress = shell.Find<ProgressBar>("SetupProgress");
+            home = shell.Find<TabItem>("HomeTab");
+            translation = shell.Find<ContentControl>("TranslationState");
+            recognition = shell.Find<ContentControl>("RecognitionState");
+            proofreading = shell.Find<ContentControl>("ProofreadingState");
+            translationRow = shell.Find<Button>("TranslationRow");
 
             if (welcome) {
                 intro.Text = "欢迎使用译澈。安装基础组件后，就能在本机离线划词和截图翻译。";
@@ -74,28 +62,15 @@ partial class App {
             Controls();
             basicChoice.Checked += ChoiceChanged;
             modelChoice.Checked += ChoiceChanged;
-            install.Click += (s,e) => Run(InstallBasic, install);
-            model.Click += (s,e) => Run(PrepareModel, model);
-            test.Click += (s,e) => Run(TryEngine, test);
-            cancel.Click += (s,e) => Cancel();
-            save.Click += (s,e) => Save();
-            skip.Click += (s,e) => {
-                try { ComponentSetup.Save(app.WelcomePath, "skipped"); window.Close(); }
-                catch (Exception ex) { status.Text = "无法记住选择。" + ex.Message; }
-            };
             window.Closing += (s,e) => {
                 if (running != null && !app.Dispatcher.HasShutdownStarted) {
                     e.Cancel = true; closeAfterCancel = true; Cancel();
                 }
             };
-            window.Closed += (s,e) => {
-                closed = true;
-                lifetime.Cancel();
-                lifetime.Dispose();
-            };
+            window.Closed += (s,e) => { closed = true; lifetime.Cancel(); lifetime.Dispose(); };
             // Both views use the same read-only loopback probe. It never starts a service or downloads a model.
-            var pages = (TabControl)shell.FindName("Pages");
-            var engine = (TabItem)shell.FindName("EngineTab");
+            var pages = shell.Find<TabControl>("Pages");
+            var engine = shell.Find<TabItem>("EngineTab");
             window.Loaded += (s,e) => { if (engine.IsSelected || home.IsSelected) Detect(); };
             pages.SelectionChanged += (s,e) => {
                 if (!window.IsLoaded || e.Source != pages || (!engine.IsSelected && !home.IsSelected)) return;
@@ -111,11 +86,11 @@ partial class App {
             string modelState = detecting ? "检测中…" : !state.HasValue ? "检测失败" :
                 state == State.Ready ? "已就绪" : state == State.Stopped ? "待启动" :
                 state == State.MissingModel ? "缺少模型" : "待安装";
-            bool both = ArgosAvailable && app.argos.Installed("en_zh") && app.argos.Installed("zh_en");
+            bool english = app.argos.Available("en_zh"), chinese = app.argos.Available("zh_en");
             translationRow.ToolTip = app.useArgos ? "当前翻译引擎为 Argos" : "当前翻译引擎为 Ollama";
             translation.Content = !app.useArgos ? modelState : repair ? "需修复" :
-                both ? "已就绪" : ArgosAvailable ? "仅单向可用" : "待安装";
-            recognition.Content = repair ? "需修复" : complete ? "已就绪" : ArgosAvailable ? "待补齐" : "待安装";
+                english && chinese ? "已就绪" : english || chinese ? "仅单向可用" : "待安装";
+            recognition.Content = repair ? "需修复" : complete ? "已就绪" : english || chinese ? "待补齐" : "待安装";
             proofreading.Content = modelState;
         }
 
@@ -124,35 +99,28 @@ partial class App {
             status.Text = "";
             Controls();
         }
-        bool ArgosAvailable {
-            get { return app.argos.RuntimeInstalled && (app.argos.Installed("en_zh") || app.argos.Installed("zh_en")); }
-        }
+        bool ArgosAvailable { get { return app.argos.Available("en_zh") || app.argos.Available("zh_en"); } }
+        bool CanUse(bool basic) { return basic ? ArgosAvailable : state == State.Ready; }
         void Controls() {
-            bool busy = running != null;
-            bool basic = basicChoice.IsChecked == true;
-            bool usable = basic ? ArgosAvailable : state == State.Ready;
+            bool busy = running != null, basic = basicChoice.IsChecked == true;
+            bool usable = CanUse(basic);
             basicChoice.IsEnabled = modelChoice.IsEnabled = install.IsEnabled = !busy;
             model.IsEnabled = !busy && !detecting;
             save.IsEnabled = !busy && usable;
-            test.IsEnabled = !busy && usable && (!basic || app.argos.Installed("en_zh"));
+            test.IsEnabled = !busy && usable && (!basic || app.argos.Available("en_zh"));
             save.Content = welcome ? "开始使用" : "保存";
-            save.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
-            skip.Visibility = welcome && !busy && app.NeedsWelcome ? Visibility.Visible : Visibility.Collapsed;
+            save.Visibility = View.Visible(!busy);
+            skip.Visibility = View.Visible(welcome && !busy && app.NeedsWelcome);
             save.Style = usable ? primary : secondary;
-            progress.Visibility = cancel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+            progress.Visibility = cancel.Visibility = View.Visible(busy);
             cancel.IsEnabled = busy;
             if (home.IsSelected) RefreshHome();
         }
-        static string Shortcut(uint modifiers, uint key) {
-            return ((modifiers & 2) != 0 ? "Ctrl + " : "") + ((modifiers & 1) != 0 ? "Alt + " : "") +
-                ((modifiers & 4) != 0 ? "Shift + " : "") + KeyName(key);
-        }
         void ShowShortcuts() {
-            bool enabled = IsSide(app.vk) ? app.mouseHook != IntPtr.Zero : app.keyboardRegistered;
-            intro.Text = (enabled ? "关闭设置后，选中文字按 " + Shortcut(app.mods, app.vk) + " 翻译。" :
+            intro.Text = (app.ShortcutEnabled(SelectionAction) ? "关闭设置后，选中文字按 " + String.Join(" + ",app.ShortcutKeys(SelectionAction)) + " 翻译。" :
                 "请在「快捷键」中设置可用的划词按键。") +
-                (app.actionRegistered[ScreenshotAction] ?
-                    "按 " + Shortcut(app.actionMods[ScreenshotAction], app.actionKeys[ScreenshotAction]) + " 框选截图，按 Esc 取消。" :
+                (app.ShortcutEnabled(ScreenshotAction) ?
+                    "按 " + String.Join(" + ",app.ShortcutKeys(ScreenshotAction)) + " 框选截图，按 Esc 取消。" :
                     "请在「快捷键」中设置可用的截图按键。");
         }
         void RefreshBasic() {
@@ -165,23 +133,24 @@ partial class App {
                 return;
             }
             var size = app.components.EstimatedDownload;
-            var legacy = ArgosAvailable ? "已检测到旧版语言包，可继续翻译。\n" : "";
+            bool available = ArgosAvailable;
+            var legacy = available ? "已检测到旧版语言包，可继续翻译。\n" : "";
             packInfo.Text = legacy + "完整下载约 " + ComponentSetup.Size(app.components.FullDownload) + "，预留 650 MB。" +
                 (size == 0 ? "检测到缓存，安装前会校验。" :
                 size < app.components.FullDownload ? "复用缓存后预计下载 " + ComponentSetup.Size(size) + "。" : "");
-            install.Content = ArgosAvailable ? "补齐组件" : "一键安装";
+            install.Content = available ? "补齐组件" : "一键安装";
         }
         async void Detect() {
-            int id = ++detection;
+            if (closed || detecting) return;
             detecting = true;
             if (home.IsSelected) RefreshHome();
             model.Content = "检测中…"; model.IsEnabled = false;
             try {
                 var detected = await app.translator.Detect(lifetime.Token);
-                if (closed || id != detection) return;
+                if (closed) return;
                 ShowModel(detected);
             } catch (Exception ex) {
-                if (closed || id != detection) return;
+                if (closed) return;
                 state = null;
                 modelInfo.Text = ex.Message; model.Content = "重新检测";
             }
@@ -190,20 +159,12 @@ partial class App {
         }
         void ShowModel(State value) {
             state = value;
-            switch (value) {
-                case State.Ready:
-                    modelInfo.Text = "已就绪  ·  检测到本机 qwen2.5:7b，无需重复下载。";
-                    model.Content = "重新检测"; break;
-                case State.Stopped:
-                    modelInfo.Text = "已检测到 Ollama，启动后可检查模型。";
-                    model.Content = "启动并检查"; break;
-                case State.MissingModel:
-                    modelInfo.Text = "已检测到 Ollama。模型约 4.68 GB，请预留 6 GB。";
-                    model.Content = "安装模型"; break;
-                default:
-                    modelInfo.Text = "尚未安装。运行环境和模型共约 6.45 GB，请预留 13 GB。";
-                    model.Content = "安装增强组件"; break;
-            }
+            modelInfo.Text = value == State.Ready ? "已就绪  ·  检测到本机 qwen2.5:7b，无需重复下载。" :
+                value == State.Stopped ? "已检测到 Ollama，启动后可检查模型。" :
+                value == State.MissingModel ? "已检测到 Ollama。模型约 4.68 GB，请预留 6 GB。" :
+                "尚未安装。运行环境和模型共约 6.45 GB，请预留 13 GB。";
+            model.Content = value == State.Ready ? "重新检测" : value == State.Stopped ? "启动并检查" :
+                value == State.MissingModel ? "安装模型" : "安装增强组件";
         }
 
         void Cancel() {
@@ -251,10 +212,7 @@ partial class App {
         void Save() {
             try {
                 bool basic = basicChoice.IsChecked == true;
-                if (basic ? !ArgosAvailable : state != State.Ready) {
-                    status.Text = "请先准备所选引擎。";
-                    return;
-                }
+                if (!CanUse(basic)) { status.Text = "请先准备所选引擎。"; return; }
                 app.SelectEngine(basic);
                 status.Text = basic ? "已保存，使用 Argos 离线语言包。" : "已保存，使用 Ollama 本地模型。";
                 if (welcome) window.Close();
@@ -293,17 +251,14 @@ partial class App {
         }
 
         async Task PrepareModel(CancellationToken token) {
-            var report = Reporter(token);
             var previous = state;
             var detected = await app.translator.Detect(token);
             ShowModel(detected);
             if (detected == State.Ready || !previous.HasValue || previous == State.Ready) {
-                status.Text = "已刷新模型状态。";
-                return;
+                status.Text = "已刷新模型状态。"; return;
             }
             if (detected == State.Stopped) {
-                await app.translator.StartService(s => status.Text = s, token);
-                ShowModel(await app.translator.Detect(token));
+                ShowModel(await app.translator.StartAndDetect(s => status.Text = s, token));
                 status.Text = state == State.Ready ? "已找到本地模型。" : "已启动服务，请确认是否安装模型。";
                 return;
             }
@@ -317,14 +272,14 @@ partial class App {
                 status.Text = "已跳过，未下载增强组件。"; return;
             }
             token.ThrowIfCancellationRequested();
+            var report = Reporter(token);
             var models = LocalTranslator.ModelsPath;
             bool sameDrive = String.Equals(Path.GetPathRoot(app.components.Home), Path.GetPathRoot(models), StringComparison.OrdinalIgnoreCase);
             if (needsRuntime) {
                 ComponentSetup.CheckSpace(app.components.Home, sameDrive ? 13000000000L : 7000000000L);
                 ComponentSetup.CheckSpace(models, 6000000000L);
                 await Task.Run(() => app.components.InstallOllama(report, token));
-                await app.translator.StartService(s => status.Text = s, token);
-                ShowModel(await app.translator.Detect(token));
+                ShowModel(await app.translator.StartAndDetect(s => status.Text = s, token));
             }
             if (state == State.MissingModel) {
                 ComponentSetup.CheckSpace(models, 6000000000L);

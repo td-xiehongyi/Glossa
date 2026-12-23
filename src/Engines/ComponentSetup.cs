@@ -38,39 +38,29 @@ internal sealed class ComponentSetup {
     }
     internal string TranslationRoot {
         get {
-            try {
-                Guid id;
-                if (File.Exists(activeFile) && Guid.TryParseExact(File.ReadAllText(activeFile).Trim(), "N", out id)) {
-                    var root = Path.Combine(Home, "basic", id.ToString("N"));
-                    if (File.Exists(Path.Combine(root, "runtime", "python.exe"))) return root;
-                }
-            } catch (IOException) {} catch (UnauthorizedAccessException) {}
+            Guid id;
+            if (Guid.TryParseExact(AtomicFile.ReadSetting(activeFile).Trim(), "N", out id)) {
+                var root = Path.Combine(Home, "basic", id.ToString("N"));
+                if (File.Exists(Path.Combine(root, "runtime", "python.exe"))) return root;
+            }
             return Path.Combine(Home, "argos");
         }
     }
+    static readonly string[] RuntimeFiles = {
+        "python.exe", "python313.dll", "python313.zip", "msvcp140.dll", "tesseract50.dll",
+        "leptonica-1.82.0.dll", @"ctranslate2\ctranslate2.dll", @"sentencepiece\__init__.py"
+    };
     internal bool BasicReady {
         get {
             var root = TranslationRoot;
-            using (var engine = new ArgosTranslator(root))
-                return engine.Installed("en_zh") && engine.Installed("zh_en")
-                    && new [] {"python.exe", "python313.dll", "python313.zip", "msvcp140.dll", "tesseract50.dll",
-                               "leptonica-1.82.0.dll", @"ctranslate2\ctranslate2.dll", @"sentencepiece\__init__.py"}
-                        .All(name => File.Exists(Path.Combine(root, "runtime", name)))
-                    && basic.Where(p => p.id == "eng" || p.id == "chi_sim")
-                        .All(p => HasSize(Path.Combine(root, "tessdata", p.id + ".traineddata"), p.size));
+            return ArgosTranslator.HasPackage(root,"en_zh") && ArgosTranslator.HasPackage(root,"zh_en")
+                && RuntimeFiles.All(name => File.Exists(Path.Combine(root, "runtime", name)))
+                && basic.Where(p => p.id == "eng" || p.id == "chi_sim")
+                    .All(p => HasSize(Path.Combine(root, "tessdata", p.id + ".traineddata"), p.size));
         }
     }
     internal string PrivateOllama { get { return Path.Combine(Home, "ollama-" + Ollama.sha256.Substring(0, 12), "ollama.exe"); } }
 
-    internal static void Save(string path, string value) {
-        Directory.CreateDirectory(Path.GetDirectoryName(path));
-        var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try {
-            File.WriteAllText(tmp, value);
-            if (File.Exists(path)) File.Replace(tmp, path, null);
-            else File.Move(tmp, path);
-        } finally { if (File.Exists(tmp)) File.Delete(tmp); }
-    }
     internal static string Size(long bytes) {
         return bytes >= 1000000000 ? (bytes / 1000000000.0).ToString("0.##") + " GB" :
             (bytes / 1000000.0).ToString("0.#") + " MB";
@@ -114,9 +104,8 @@ internal sealed class ComponentSetup {
     // versions where cancellation doesn't interrupt a pending network stream read.
     async Task<string> Fetch(Package p, Action<long> report, CancellationToken token) {
         token.ThrowIfCancellationRequested();
-        foreach (var existing in Sources(p)) {
-            if (Verified(existing, p, token)) { report(p.size); return existing; }
-        }
+        var existing = Sources(p).FirstOrDefault(file => Verified(file, p, token));
+        if (existing != null) { report(p.size); return existing; }
         CheckSpace(Home, p.size);
         Directory.CreateDirectory(cache);
         var target = Cached(p);
@@ -147,8 +136,7 @@ internal sealed class ComponentSetup {
             }
             token.ThrowIfCancellationRequested();
             if (!Verified(part, p, token)) throw new InvalidDataException("文件不完整或 SHA-256 校验失败。");
-            if (File.Exists(target)) File.Replace(part, target, null);
-            else File.Move(part, target);
+            AtomicFile.Commit(part, target);
             return target;
         } catch (Exception e) {
             token.ThrowIfCancellationRequested();
@@ -159,6 +147,7 @@ internal sealed class ComponentSetup {
 
     internal static void Extract(string archive, string destination, string prefix, CancellationToken token) {
         var root = Path.GetFullPath(destination).TrimEnd('\\') + "\\";
+        var buf = new byte[81920];
         using (var zip = ZipFile.OpenRead(archive)) {
             foreach (var entry in zip.Entries) {
                 token.ThrowIfCancellationRequested();
@@ -170,7 +159,6 @@ internal sealed class ComponentSetup {
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 using (var input = entry.Open())
                 using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
-                    var buf = new byte[81920];
                     int n;
                     while ((n = input.Read(buf, 0, buf.Length)) > 0) {
                         token.ThrowIfCancellationRequested();
@@ -191,11 +179,8 @@ internal sealed class ComponentSetup {
             case "en_zh": case "zh_en":
                 Extract(file, Path.Combine(root, "models", p.id), "translate-" + p.id + "-1_9/", token);
                 break;
-            case "tesseract":
-                Extract(file, runtime, "x64/", token);
-                break;
             default:
-                Extract(file, runtime, "", token);
+                Extract(file, runtime, p.id == "tesseract" ? "x64/" : "", token);
                 if (p.id == "numpy") {
                     // The pinned Windows wheel bundles the C++ runtime alongside OpenBLAS.
                     var msvc = Directory.GetFiles(Path.Combine(runtime, "numpy.libs"), "msvcp140-*.dll").Single();
@@ -249,7 +234,7 @@ internal sealed class ComponentSetup {
             report("正在试译中英文并检查文字识别…", 95);
             await Probe(stage, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            Save(activeFile, id);
+            AtomicFile.Save(activeFile, id);
             published = true;
             foreach (var p in basic) Forget(p);
             report("基础组件已就绪", 100);

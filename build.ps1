@@ -42,7 +42,16 @@ try {
         }
     }
     [GlossaImport]::Create($tempDll)
-    & "$fx\csc.exe" /nologo /utf8output /codepage:65001 /target:winexe /win32icon:app-icon.ico "/out:$OutputPath" "/link:$tempDll" /resource:app-icon.png,app-icon.png /resource:Popup.xaml,Popup.xaml /resource:Preview.xaml,Preview.xaml /resource:Settings.xaml,Settings.xaml /resource:Hotkeys.xaml,Hotkeys.xaml /resource:argos_worker.py,argos_worker.py /resource:components.json,components.json /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xaml.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll @refs App.cs SettingsHome.cs GlossaryPage.cs Glossary.cs TermTranslation.cs SelectionTranslation.cs PopupCard.cs TrayMenu.cs GlassAppearance.cs PopupGlass.cs Selection.cs LocalTranslator.cs ArgosTranslator.cs DraftEditor.cs QqEditor.cs EnglishProofreading.cs WritingPreview.cs ComponentSetup.cs SetupPage.cs RegionPicker.cs ScreenshotTranslation.cs
+    # Only application sources belong in the EXE. Keep resource names independent of subfolders.
+    $resources = Get-ChildItem -LiteralPath .\src -Recurse -File -Filter '*.xaml' | ForEach-Object {
+        '/resource:' + $_.FullName + ',' + $_.Name
+    }
+    $refs += 'System.Windows.Forms','System.Drawing','System.Xaml','System.Net.Http',
+             'System.Web.Extensions','System.IO.Compression','System.IO.Compression.FileSystem' |
+             ForEach-Object { '/r:' + $_ + '.dll' }
+    & "$fx\csc.exe" /nologo /utf8output /codepage:65001 /optimize+ /target:winexe /win32icon:app-icon.ico `
+        "/out:$OutputPath" "/link:$tempDll" @refs @resources /resource:app-icon.png,app-icon.png `
+        /resource:src\Engines\argos_worker.py,argos_worker.py /resource:components.json,components.json /recurse:src\*.cs
     if ($LASTEXITCODE) {throw '编译失败'}
 } finally {
     Pop-Location

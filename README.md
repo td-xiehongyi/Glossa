@@ -4,20 +4,20 @@
 
 ## 术语与语境翻译 · 本地体验版
 
-运行 `.\build.ps1 -OutputPath .\译澈-术语版.exe` 可从当前源码独立构建。各版本共用单实例，切换时先从托盘退出当前程序。[查看术语版界面](docs/terms-wpf.png)（用固定示例渲染的 WPF 控件，左侧展示同一浮窗的三个状态）。
+在项目根目录运行 `.\build.ps1`，再打开新生成的 `Glossa.exe`。仓库中的 `译澈-术语版.exe` 保留原有版本。各版本共用单实例，切换时先从托盘退出当前程序。[查看术语版界面](docs/terms-wpf.png)（用固定示例渲染的 WPF 控件，左侧展示同一浮窗的三个状态）。
 
 - 在「设置 → 个人术语」新增、修改或删除中英词条。词表保存在 `%LOCALAPPDATA%\划词翻译\glossary.json`，优先于内置的 57 条计算机与 AI 映射。英文按完整单词或词组匹配，忽略大小写。多条英文共用一个中文译法时，不强行指定反向译法。
 - 划词和截图都可直接命中术语。整句可展开「术语参考」。基础引擎会检查每个术语占位符，校验失败就按原句重新翻译。增强模型只接收匹配的术语提示，最终措辞可能有差异。写作和英文纠错保持原有行为。
 - 划词默认只用选区。支持 Windows UI 自动化取词的单段选区可点「结合上下文」，在原控件中核对选区后读取同段前后各至多 160 个 UTF-16 单元。比如 `token` 在语言模型中可译成「词元」，在接口鉴权中可译成「令牌」。点「仅看选区」立即恢复原译文。截图只处理框内文字，剪贴板回退取词不提供上下文。
 - 语境优先使用本地规则。需要进一步分析时，只调用已运行的本机 Ollama 与 `qwen2.5:7b`。不会自动下载或更换默认引擎。无法确认原选区、缺少模型或处理失败时保留原译文。周边文字不写入个人词表。
 
-在 Windows PowerShell 5.1 的 STA 会话运行以下检查。桌面检查打开一个临时输入窗口，最后一项需已装好的基础包及运行中的本地模型。
+在 Windows PowerShell 5.1 的 STA 会话中，从项目根目录运行以下检查。显式传入刚构建的程序，避免测试脚本默认加载旧版。桌面检查打开一个临时输入窗口，最后一项需已装好的基础包及运行中的本地模型。
 
 ```powershell
-.\tests\Verify-Glossary.ps1
-.\tests\Verify-GlossaryUi.ps1
-.\tests\Verify-ContextSelection.ps1 -Desktop
-.\tests\Verify-TermTranslation.ps1 -Argos -Ollama
+.\tests\Verify-Glossary.ps1 -Exe .\Glossa.exe
+.\tests\Verify-GlossaryUi.ps1 -Exe .\Glossa.exe
+.\tests\Verify-ContextSelection.ps1 -Exe .\Glossa.exe -Desktop
+.\tests\Verify-TermTranslation.ps1 -Exe .\Glossa.exe -Argos -Ollama
 ```
 
 ## 冰蓝界面 · 已验收版本
@@ -70,6 +70,23 @@
 | 同时缺少运行环境和模型 | 6.45 GB | 13 GB |
 
 基础组件与独立运行环境位于 `%LOCALAPPDATA%\Glossa`。旧版 `argos` 子目录仍保留。模型文件由 Ollama 管理，支持 `OLLAMA_MODELS`。应用使用[嵌入式 Python](https://docs.python.org/3/using/windows.html#the-embeddable-package)、[Tesseract](https://www.nuget.org/packages/Tesseract/5.2.0)、[识别语言数据](https://github.com/tesseract-ocr/tessdata_fast)和可选的 [Ollama 独立运行环境](https://docs.ollama.com/windows#standalone-cli)。下载源、精确字节数和 SHA-256 见 [components.json](components.json)。
+
+## 源码结构
+
+从 [src/App.cs](src/App.cs) 进入。它管理单实例、启动与退出、引擎选择和任务收起。各功能通过 `partial class App` 连接 WPF 事件，共用一个浮窗。取词、术语匹配、草稿校验与引擎通信各有独立的类。
+
+| 模块 | 职责与入口 |
+| --- | --- |
+| [Desktop](src/Desktop) | `Hotkeys.cs` 分派快捷键。`Selection.cs` 读取选区，`SelectionClipboard.cs` 处理复制回退，`RegionPicker.cs` 负责框选与像素坐标。 |
+| [Translation](src/Translation) | 划词和截图识别后都从 `TranslateSource` 进入。`Glossary` 匹配词条，`TermTranslation.Resolve` 决定直接返回、用 Argos 或调用本地模型。 |
+| [Writing](src/Writing) | `WritingPreview.cs` 跟踪当前编辑框和草稿版本。`DraftText.cs` 判断当前句与输入法状态，`DraftEditor` 在用户手动采纳时复核并替换。 |
+| [Engines](src/Engines) | `ArgosTranslator` 通过内嵌 Python 进程执行翻译和 OCR。`LocalTranslator` 调用本机 Ollama。`ComponentSetup` 校验和安装组件。 |
+| [Popup](src/Popup) | `PopupCard.cs` 管理窗口、焦点、定位和复制反馈。`TranslationCard.cs` 和 `WritingCard.cs` 更新各自的卡片内容。 |
+| [Settings](src/Settings) | `SettingsHome.cs` 负责导航。快捷键、外观、个人术语和组件管理各自维护页面状态。 |
+
+[View.cs](src/View.cs) 负责加载 XAML、查找控件和复用按键模板。[AtomicFile.cs](src/AtomicFile.cs) 先写临时文件，写完才替换目标。切换任务会取消旧请求。只有用户主动点击「结合上下文」才读取同段文字，写作建议必须手动采纳。
+
+[build.ps1](build.ps1) 编译 `src` 下的 C#，按文件名嵌入 XAML、`argos_worker.py` 和根目录的资源。每个 XAML 文件名需唯一。[tests](tests) 下的模拟窗口和验证脚本独立运行，不进入应用程序。
 
 <details>
 <summary>开发版构建和测试</summary>

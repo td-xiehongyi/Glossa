@@ -1,7 +1,6 @@
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -13,10 +12,8 @@ using D = System.Drawing;
 // Screen rectangles are physical pixels, including negative virtual desktop origins.
 // Keep temporary DPI changes out of WPF's layout and the rest of the application.
 internal static class ScreenPixels {
-    [StructLayout(LayoutKind.Sequential)]
-    struct NativeRect { public int Left, Top, Right, Bottom; }
-    [StructLayout(LayoutKind.Sequential)]
-    struct MonitorInfo { public int Size; public NativeRect Screen, Work; public uint Flags; }
+    [StructLayout(LayoutKind.Sequential)] struct NativeRect { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct MonitorInfo { public int Size; public NativeRect Screen, Work; public uint Flags; }
     [DllImport("user32")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     [DllImport("user32")] static extern int GetSystemMetrics(int index);
     [DllImport("user32", SetLastError=true)] static extern bool GetPhysicalCursorPos(out D.Point point);
@@ -26,13 +23,12 @@ internal static class ScreenPixels {
     [DllImport("dwmapi")] static extern int DwmFlush();
     [DllImport("user32", SetLastError=true)] static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
 
-    internal static D.Rectangle CardRectangle(IntPtr hwnd) {
+    internal static D.Rectangle WindowRectangle(IntPtr hwnd) {
         NativeRect rect;
-        using (new PixelScope()) {
-            if (!GetWindowRect(hwnd, out rect)) throw new Win32Exception();
-            return D.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
-        }
+        if (!GetWindowRect(hwnd, out rect)) throw new Win32Exception();
+        return D.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
     }
+    internal static D.Rectangle CardRectangle(IntPtr hwnd) { using (new PixelScope()) return WindowRectangle(hwnd); }
     internal static bool MoveCard(IntPtr hwnd, D.Point location) {
         using (new PixelScope())
             return SetWindowPos(hwnd, IntPtr.Zero, location.X, location.Y, 0, 0, 0x15);
@@ -46,9 +42,7 @@ internal static class ScreenPixels {
                 if (previous == IntPtr.Zero) previous = SetThreadDpiAwarenessContext(new IntPtr(-3));
             } catch (EntryPointNotFoundException) { }
         }
-        public void Dispose() {
-            if (previous != IntPtr.Zero) SetThreadDpiAwarenessContext(previous);
-        }
+        public void Dispose() { if (previous != IntPtr.Zero) SetThreadDpiAwarenessContext(previous); }
     }
 
     internal static D.Rectangle Desktop() {
@@ -70,10 +64,9 @@ internal static class ScreenPixels {
     }
     internal static void Cover(Window window, D.Rectangle bounds) {
         var handle = new WindowInteropHelper(window).Handle;
-        using (new PixelScope()) {
+        using (new PixelScope())
             if (!SetWindowPos(handle, new IntPtr(-1), bounds.X, bounds.Y, bounds.Width, bounds.Height, 0x40))
                 throw new Win32Exception();
-        }
     }
     internal static D.Bitmap Grab(D.Rectangle rect) {
         if (rect.Width < 4 || rect.Height < 4) throw new ArgumentException("选区太小，请重新框选。");
@@ -113,9 +106,8 @@ internal sealed class RegionPicker : Window {
         Title = "译澈 · 框选翻译";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
-        AllowsTransparency = true;
+        AllowsTransparency = Topmost = true;
         ShowInTaskbar = false;
-        Topmost = true;
         Cursor = Cursors.Cross;
         WindowStartupLocation = WindowStartupLocation.Manual;
         // Nonzero alpha keeps empty parts of the layered window hit-testable.
@@ -137,8 +129,8 @@ internal sealed class RegionPicker : Window {
             try { start = ScreenPixels.CursorPosition(); }
             catch (Win32Exception) { Cancel(); return; }
             dragging = CaptureMouse();
-            if (!dragging) { Cancel(); return; }
-            UpdateRegion();
+            if (dragging) UpdateRegion();
+            else Cancel();
         };
         MouseLeftButtonUp += (s,e) => {
             if (!dragging || finished) return;

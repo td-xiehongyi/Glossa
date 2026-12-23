@@ -74,7 +74,6 @@ internal abstract class DraftEditor {
         const int TextChangedEvent=20015;
         const TreeScope scope=TreeScope.TreeScope_Element;
         var changes=new EditHandler(this);
-        bool complete=false;
         try {
             api.AddAutomationEventHandler(TextChangedEvent,editor,scope,null,changes);
             unsubscribe.Push(()=>api.RemoveAutomationEventHandler(TextChangedEvent,editor,changes));
@@ -83,10 +82,10 @@ internal abstract class DraftEditor {
                 api.AddTextEditTextChangedEventHandler(editor,scope,kind,null,handler);
                 unsubscribe.Push(()=>api.RemoveTextEditTextChangedEventHandler(editor,handler));
             }
-            complete=true;
         } catch(COMException) {
             // A provider that cannot register events can still expose text ranges.
-        } finally {if(!complete) Unsubscribe();}
+            Unsubscribe();
+        } catch { Unsubscribe(); throw; }
     }
     protected void Unsubscribe() {
         while(unsubscribe.Count!=0) {
@@ -102,10 +101,8 @@ internal abstract class DraftEditor {
         thread.Start();
         return ready.Task.Result;
     });
-    [DllImport("user32.dll")] protected static extern bool IsIconic(IntPtr hwnd);
-    [DllImport("user32.dll")] protected static extern bool IsWindowVisible(IntPtr hwnd);
     internal static bool ActiveWindow(IntPtr window) {
-        return window!=IntPtr.Zero && window==Selection.GetForegroundWindow() && IsWindowVisible(window) && !IsIconic(window);
+        return window!=IntPtr.Zero && window==Selection.GetForegroundWindow() && Desktop.IsWindowVisible(window) && !Desktop.IsIconic(window);
     }
     protected static bool InWindow(IUIAutomation api,IUIAutomationElement root,IUIAutomationElement input) {
         var walker=api.RawViewWalker;
@@ -119,7 +116,7 @@ internal abstract class DraftEditor {
     static DraftEditor Open(IntPtr window) {
         if(!ActiveWindow(window)) return null;
         using(var self=Process.GetCurrentProcess())
-            if(Selection.Pid(window)==self.Id) return null;
+            if(Desktop.Pid(window)==self.Id) return null;
         var api=(IUIAutomation)new CUIAutomation8();
         var options=(IUIAutomation2)api;
         options.ConnectionTimeout=600; options.TransactionTimeout=600;
@@ -131,9 +128,7 @@ internal abstract class DraftEditor {
         if(result.Composition!=null) result.Subscribe((IUIAutomation3)api);
         return result;
     }
-    internal void Close() {
-        if(Composition!=null) eventThread.Value.BeginInvoke(new Action(Unsubscribe));
-    }
+    internal void Close() { if(Composition!=null) eventThread.Value.BeginInvoke(new Action(Unsubscribe)); }
 
     internal sealed class Snapshot {
         internal DraftSentence Sentence;
@@ -148,20 +143,25 @@ internal abstract class DraftEditor {
             return desktop.Active(Window) ? new Snapshot{Retry=true} : null;
         }
     }
+    protected IUIAutomationTextRange SingleSelection() {
+        var ranges=Text.GetSelection();
+        return ranges!=null && ranges.Length==1 ? ranges.GetElement(0) : null;
+    }
     IUIAutomationTextRange InsertionPoint() {
         var selection=Text.GetSelection();
+        IUIAutomationTextRange range;
         if(selection!=null && selection.Length>0) {
             if(selection.Length!=1) return null;
-            var range=selection.GetElement(0);
-            return range!=null && range.CompareEndpoints(Start,range,End)==0 ? range : null;
+            range=selection.GetElement(0);
+        } else {
+            // Only fall back to an active caret if the provider returned no selection.
+            var extended=(IUIAutomationTextPattern2)OptionalPattern(editor,TextPattern2Id);
+            if(extended==null) return null;
+            int active;
+            range=extended.GetCaretRange(out active);
+            if(active==0) return null;
         }
-        // Some providers omit the degenerate selection while rebuilding an editable paragraph.
-        // Never substitute the caret for a real selection or an inactive editor.
-        var extended=(IUIAutomationTextPattern2)OptionalPattern(editor,TextPattern2Id);
-        if(extended==null) return null;
-        int active;
-        var caret=extended.GetCaretRange(out active);
-        return active!=0 && caret!=null && caret.CompareEndpoints(Start,caret,End)==0 ? caret : null;
+        return range!=null && range.CompareEndpoints(Start,range,End)==0 ? range : null;
     }
     static Rect ReadCaretBounds(IUIAutomationTextRange caret) {
         try {
@@ -214,7 +214,7 @@ internal abstract class DraftEditor {
         }
     }
     internal bool Replace(DraftSentence shown,string english,Func<bool> stillActive) {
-        if (shown==null || string.IsNullOrWhiteSpace(english) || english.Length>8000 || english.Any(char.IsControl)) return false;
+        if (shown==null || !DraftSentence.ValidReplacement(english)) return false;
         var current=Read();
         if (current==null || !shown.Matches(current.Sentence)) return false;
         var range=FindSentence(shown);
@@ -238,7 +238,7 @@ internal abstract class DraftEditor {
                 if(attempt<11) Thread.Sleep(15);
             }
             if(!typed) return false;
-            string expected=shown.Draft.Remove(shown.Start,shown.Text.Length).Insert(shown.Start,english);
+            string expected=shown.ReplaceWith(english);
             for(int attempt=0;attempt<20;attempt++) {
                 if(!stillActive() || !SameEditor()) return false;
                 if(Text.DocumentRange.GetText(expected.Length+1)==expected) return true;
@@ -252,10 +252,8 @@ internal abstract class DraftEditor {
     bool SelectionMatches(DraftSentence shown) {
         var doc=Text.DocumentRange;
         if(doc.GetText(DraftLimit+1)!=shown.Draft) return false;
-        var selection=Text.GetSelection();
-        if(selection==null || selection.Length!=1) return false;
-        var actual=selection.GetElement(0);
-        if(actual.GetText(4001)!=shown.Text) return false;
+        var actual=SingleSelection();
+        if(actual==null || actual.GetText(4001)!=shown.Text) return false;
         doc.MoveEndpointByRange(End,actual,Start);
         if(doc.GetText(DraftLimit+1).Length!=shown.Start) return false;
         doc.MoveEndpointByRange(End,actual,End);
@@ -303,9 +301,8 @@ internal sealed class UiaDraftEditor : DraftEditor {
         string last=fragment.Substring(fragment.LastIndexOf(' ')+1).ToLowerInvariant();
         if(last.Length<3 || last.IndexOfAny(new[]{'a','e','i','o','u'})<0 || !EnglishWord.IsMatch(last)) return false;
         if(desktop.ImmActive(Window)) return false;
-        var selection=Text.GetSelection();
-        if(selection==null || selection.Length!=1) return false;
-        var sentence=ReadSentence(selection.GetElement(0));
+        var selection=SingleSelection();
+        var sentence=selection==null ? null : ReadSentence(selection);
         if(sentence==null || !EnglishContext.IsMatch(sentence.Text)) return false;
         string clause=sentence.Text.TrimEnd('.','!','?').Replace(',',' ');
         if(!clause.Contains(" ") || !LatinRange.IsMatch(clause) ||
@@ -333,12 +330,9 @@ internal sealed class UiaDraftEditor : DraftEditor {
         // Rich editors may expose only TextPattern. A mixed document can contain protected ranges.
         object readOnly=Text.DocumentRange.GetAttributeValue(ReadOnlyAttribute);
         if(readOnly is bool) return !(bool)readOnly;
-        var selection=Text.GetSelection();
-        if(selection!=null && selection.Length==1) {
-            readOnly=selection.GetElement(0).GetAttributeValue(ReadOnlyAttribute);
-            if(readOnly is bool) return !(bool)readOnly;
-        }
-        return editor.CurrentControlType==EditControlType;
+        var selection=SingleSelection();
+        if(selection!=null) readOnly=selection.GetAttributeValue(ReadOnlyAttribute);
+        return readOnly is bool ? !(bool)readOnly : editor.CurrentControlType==EditControlType;
     }
     internal static UiaDraftEditor TryOpen(IntPtr window,IUIAutomation api,IUIAutomationElement root,
                                            DraftDesktop desktop) {
@@ -372,13 +366,12 @@ internal static class ImmComposition {
         internal int left,top,right,bottom;
     }
     [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread,ref GuiThreadInfo info);
-    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd,uint flags);
     [DllImport("imm32.dll")] static extern IntPtr ImmGetContext(IntPtr hwnd);
     [DllImport("imm32.dll")] static extern int ImmGetCompositionStringW(IntPtr context,uint index,IntPtr buffer,uint size);
     [DllImport("imm32.dll")] static extern bool ImmReleaseContext(IntPtr hwnd,IntPtr context);
     internal static bool IsActive(IntPtr window) {
         var info=new GuiThreadInfo{size=Marshal.SizeOf(typeof(GuiThreadInfo))};
-        if(!GetGUIThreadInfo(0,ref info) || info.focus==IntPtr.Zero || GetAncestor(info.focus,2)!=window) return false;
+        if(!GetGUIThreadInfo(0,ref info) || info.focus==IntPtr.Zero || Desktop.Root(info.focus)!=window) return false;
         var context=ImmGetContext(info.focus);
         if(context==IntPtr.Zero) return false;
         try { return ImmGetCompositionStringW(context,8,IntPtr.Zero,0)>0; } // GCS_COMPSTR length in bytes

@@ -5,23 +5,20 @@ using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 internal sealed class TrayMenu : ContextMenuStrip {
-    readonly Font menuFont;
-    readonly Font iconFont;
+    readonly Font menuFont, iconFont;
     readonly int iconSize;
 
     internal TrayMenu(Action settings, Action exit) {
         float scale;
         using(var g=CreateGraphics())scale=g.DpiX/96f;
         Func<int,int> px=n=>(int)Math.Round(n*scale);
-        menuFont=new Font("Microsoft YaHei UI",10f);
-        Font=menuFont;
+        Font=menuFont=new Font("Microsoft YaHei UI",10f);
         iconSize=px(20);
         iconFont=new Font("Segoe MDL2 Assets",px(16),FontStyle.Regular,GraphicsUnit.Pixel);
         ImageScalingSize=new Size(iconSize,iconSize);
         Padding=new Padding(px(4),px(5),px(4),px(5));
-        if(SystemInformation.HighContrast){
-            RenderMode=ToolStripRenderMode.System;
-        }else{
+        if(SystemInformation.HighContrast) RenderMode=ToolStripRenderMode.System;
+        else {
             BackColor=Color.FromArgb(248,251,253);
             ForeColor=Color.FromArgb(31,54,72);
             Renderer=new MenuRenderer(scale);

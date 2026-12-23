@@ -3,27 +3,17 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Controls;
-using System.Windows.Media;
 
-internal static class PopupGlass
-{
+internal static class PopupGlass {
     // The accent policy is optional. Older compositors keep the original WPF tint.
-    [StructLayout(LayoutKind.Sequential)]
-    struct AccentPolicy { public int State, Flags, Color, Animation; }
-    [StructLayout(LayoutKind.Sequential)]
-    struct AttributeData { public int Attribute; public IntPtr Data; public UIntPtr Size; }
+    [StructLayout(LayoutKind.Sequential)] struct AccentPolicy { public int State, Flags, Color, Animation; }
+    [StructLayout(LayoutKind.Sequential)] struct AttributeData { public int Attribute; public IntPtr Data; public UIntPtr Size; }
 
     [DllImport("user32.dll")]
     static extern bool SetWindowCompositionAttribute(IntPtr window, ref AttributeData data);
-    internal static Action Attach(Window card, Border surface, Func<bool> enabled = null)
-    {
+    internal static Action Attach(Window card, Border surface, Func<bool> enabled = null) {
         if (SystemParameters.HighContrast) return null;
-        var backdrop = new Window {
-            WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
-            AllowsTransparency = true, Background = Brushes.Transparent,
-            ShowActivated = false, ShowInTaskbar = false, Topmost = card.Topmost,
-            Width = 1, Height = 1
-        };
+        var backdrop = new Overlay { Topmost=card.Topmost, Width=1, Height=1 };
         if (!Enable(backdrop)) { backdrop.Close(); return null; }
         card.Owner = backdrop;
         // A separate surface keeps the native rectangular blur inside the rounded face.
@@ -40,12 +30,11 @@ internal static class PopupGlass
         };
         card.LocationChanged += delegate { align(); };
         card.LayoutUpdated += delegate { align(); };
-        card.IsVisibleChanged += delegate { if (card.IsVisible) align(); else backdrop.Hide(); };
+        card.IsVisibleChanged += delegate { align(); };
         card.Closed += delegate { backdrop.Close(); };
         return align;
     }
-    static bool Enable(Window window)
-    {
+    static bool Enable(Window window) {
         int size = Marshal.SizeOf(typeof(AccentPolicy));
         IntPtr buffer = Marshal.AllocHGlobal(size);
         try {
